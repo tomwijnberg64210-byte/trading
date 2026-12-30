@@ -592,6 +592,12 @@ function tradeStats(ts, st) {
       ${Object.entries(groups).map(([k, g]) => [k, g, sum(g.map(t => t.pnl))]).sort((a, b) => b[2] - a[2]).map(([k, g, n]) => { const w = g.filter(t => t.out === 'Win').length, l = g.filter(t => t.out === 'Loss').length;
         return `<div class="row"><div>${esc(k)}<small>${plural(g.length, 'trade')}${w + l ? ', ' + Math.round(w / (w + l) * 100) + '% won' : ''}</small></div><b class="${tone(n)}">${money(n)}</b></div>` }).join('')}</section>`;
 }
+// The day with the most profit in a month. A month without profit has none, nor does one whose best day is dated on a weekend, which has no square.
+function bestDay(st, m) {
+  const d = st.days.filter(d => d.date.startsWith(m) && d.pnl > 0).reduce((a, b) => a && a.pnl >= b.pnl ? a : b, null);
+  return d && !weekend(d.date) ? d : null;
+}
+const showBest = d => motion.best(d && {id: 'd' + d.date, num: +d.date.slice(8), short: short(d.pnl), amount: money(d.pnl), date: fmt(d.date, {weekday: 'long', day: 'numeric', month: 'long'})});
 // The last five weeks, Monday to Friday, for the 3D bars. A day without P&L is an empty tile.
 function fiveWeeks(st) {
   const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7 - 28);
@@ -618,10 +624,11 @@ const V = {
     const weeks = {}, today = iso(now);
     for (const d of inM) (weeks[Math.floor((+d.date.slice(8) - 1 + lead) / 7)] ||= []).push(d);
     const sel = S.day && st.map.get(S.day);
+    const best = bestDay(st, m);
     const kinds = [['Win', 'green'], ['Loss', 'red'], ['Stop Flat', 'flat']].filter(([o]) => c(o)).map(([o, name], i) => `${c(o)} ${name}${i ? '' : c(o) === 1 ? ' day' : ' days'}`);
     const arrow = (step, name, path) => `<button data-m="${step}" aria-label="${name}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`;
     const cell = i => { const k = m + '-' + String(i).padStart(2, '0'), d = st.map.get(k), off = OFF[k], full = !d && LAST[k];
-      return `<button id="d${k}" data-d="${k}" class="${d ? {Win: 'w', Loss: 'l', 'Stop Flat': 'f'}[d.out] : off ? off[1] ? 'cut' : 'off' : ''}${k === today ? ' today' : ''}${k === S.day ? ' sel' : ''}" ${d ? `aria-label="${fmt(k, {day: 'numeric', month: 'long'})}, ${money(d.pnl)}"` : `${k > today || off && !off[1] ? 'disabled' : ''}${off ? ` aria-label="${fmt(k, {day: 'numeric', month: 'long'})}, ${esc(off[0])}"` : full ? ` aria-label="${fmt(k, {day: 'numeric', month: 'long'})}, ${esc(full[0])}, full day, no evening reopen"` : ''}`}>${i}${d ? `<b>${short(d.pnl)}</b>` : off ? `<small>${off[1] ? stopsAt(k) : 'Closed'}</small>` : full ? '<small class="full">Full day</small>' : ''}</button>` };
+      return `<button id="d${k}" data-d="${k}" class="${d ? {Win: 'w', Loss: 'l', 'Stop Flat': 'f'}[d.out] : off ? off[1] ? 'cut' : 'off' : ''}${k === today ? ' today' : ''}${k === S.day ? ' sel' : ''}${best && k === best.date ? ' best' : ''}" ${d ? `aria-label="${fmt(k, {day: 'numeric', month: 'long'})}, ${money(d.pnl)}${best && k === best.date ? ', best day of the month' : ''}"` : `${k > today || off && !off[1] ? 'disabled' : ''}${off ? ` aria-label="${fmt(k, {day: 'numeric', month: 'long'})}, ${esc(off[0])}"` : full ? ` aria-label="${fmt(k, {day: 'numeric', month: 'long'})}, ${esc(full[0])}, full day, no evening reopen"` : ''}`}>${i}${d ? `<b>${short(d.pnl)}</b>` : off ? `<small>${off[1] ? stopsAt(k) : 'Closed'}</small>` : full ? '<small class="full">Full day</small>' : ''}</button>` };
     // One line per week, Monday to Friday, then what that week made. A weekend entry counts in its week.
     const rows = Array.from({length: Math.ceil((n + lead) / 7)}, (_, w) => w).filter(w => w * 7 - lead + 5 >= 1 && w * 7 - lead + 1 <= n).map(w => { const ds = weeks[w] || [], p = sum(ds.map(d => d.pnl));
       return Array.from({length: 5}, (_, i) => w * 7 - lead + 1 + i).map(i => i < 1 || i > n ? '<i></i>' : cell(i)).join('') + `<div class="wk ${ds.length ? tone(p) : ''}">${ds.length ? `<b>${short(p)}</b><small>${plural(ds.length, 'day')}</small>` : '<small>–</small>'}</div>` }).join('');
@@ -675,7 +682,7 @@ function draw() {
   last = null;
   const seeSample = '<button class="act alt" data-a="sample">See it with sample numbers</button>', empty = (t, p, b) => `<section class="card empty"><h2>${t}</h2><p>${p}</p>${b}</section>`;
   if (cur === 'trades') { const list = log(); $('view').innerHTML = h + (list.length ? V.trades(list, stats(list.filter(t => t.out !== 'Open'), lim())) : empty('No trades yet', "Enter a copied trade once. Trades don't count in your P&amp;L or calendar.", '<button class="act" data-a="trade">Add trade</button>')); return }
-  if (cur === 'calendar') { $('view').innerHTML = h + V.calendar(ts, stats(ts, 0)); return }
+  if (cur === 'calendar') { const st = stats(ts, 0); $('view').innerHTML = h + V.calendar(ts, st); showBest(bestDay(st, S.month)); return }
   if (ts.length) { const st = stats(ts, 0); $('view').innerHTML = h + V.dashboard(ts, st); show3d(st); return charts(st) }
   $('view').innerHTML = h + (!S.sample && !B.accounts.length ? empty('Add your accounts first', 'Then enter what each one makes, day by day.', '<button class="act" data-tab="accounts">Go to Accounts</button> ' + seeSample)
     : empty('No P&amp;L yet', S.acct ? `Nothing entered for ${esc(S.acct.slice(5))}.` : 'Enter what each account made today, and your dashboard and calendar fill in.', '<button class="act" data-a="pnl">Add P&amp;L</button> ' + (S.acct ? '' : seeSample)) + daysCard(fiveWeeks()));

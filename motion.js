@@ -1,4 +1,5 @@
-// The moving parts: the coin when the app opens, the gold waves behind the month's total and the days as 3D bars.
+// The moving parts: the coin when the app opens, the gold waves behind the month's total,
+// the days as 3D bars and the card of the month's best day.
 // Decoration only. Nothing here reads or writes the journal. It stands still when the phone asks for less motion,
 // and stops when it is off screen, when the app is in the background or when a form is open.
 window.motion = (() => {
@@ -120,6 +121,40 @@ window.motion = (() => {
     if (b && days) { const it = {c: b, paint: bars, a: angle, days, say, picked: ''}; items.push(it); touch(it) }
     for (const it of items) { now(it); eye.observe(it.c) }
   }
+
+  // ---- the best day of the month: its square flies up, turns into a gold card and goes back.
+  // Once for each month and amount while the app is open, so a new best day gets its moment too. A tap skips it.
+  const shown = new Set(), LONG = 3.9;
+  let play = null, later = null;
+  const ease = k => { k = Math.min(1, Math.max(0, k)); return k < .5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2 }, mix = (a, b, k) => a + (b - a) * k;
+  function best(o) {
+    later = null; if (!o) return;
+    const key = o.id + o.amount;
+    if (play?.key !== key) {
+      if (shown.has(key) || calm.matches) return;
+      if (document.hidden || document.querySelector('dialog[open]')) { later = o; return }
+      shown.add(key); play = {key, from: performance.now()};
+    } else if (performance.now() - play.from > LONG * 1000) return;
+    const me = play, day = document.getElementById(o.id), card = day.closest('.card'), cal = day.parentNode, W = 236, H = 150;
+    const c = card.getBoundingClientRect(), r = day.getBoundingClientRect(), l = cal.getBoundingClientRect(), x = r.left - c.left - card.clientLeft + r.width / 2, y = r.top - c.top - card.clientTop + r.height / 2;
+    const dx = l.left - c.left + l.width / 2 - x, dy = l.top - c.top + l.height / 2 - y, add = (to, cls, text) => { const e = document.createElement('div'); e.className = cls; if (text != null) e.textContent = text; to.append(e); return e };
+    const stage = add(card, 'bd'), box = add(stage, 'bd-box'), front = add(box, 'bd-side bd-front'), back = add(box, 'bd-side bd-back');
+    stage.setAttribute('aria-hidden', 'true'); box.style.cssText = `left:${x - W / 2}px;top:${y - H / 2}px;width:${W}px;height:${H}px`;
+    add(front, '', o.num); add(front, 'big', o.short); add(back, '', 'Best day of the month'); add(back, 'big', o.amount); add(back, '', o.date); const shine = add(back, 'bd-shine');
+    const rest = [...cal.children].filter(e => e !== day); day.classList.add('wait');
+    const end = () => { if (play === me) play = null; stage.remove(); day.classList.remove('wait'); day.style.opacity = ''; for (const e of rest) e.style.opacity = '' };
+    stage.addEventListener('click', end); setTimeout(end, me.from + LONG * 1000 - performance.now()); // by the clock, so the month always comes back
+    const step = () => {
+      if (!stage.isConnected) return;
+      const t = (performance.now() - me.from) / 1000, k = ease((t - .3) / .9) - ease((t - 3) / .8), hop = Math.sin(Math.PI * k), sway = k > .99 ? Math.sin((t - 1.2) * 2.2) * 9 * Math.min(1, (3 - t) * 3) : 0;
+      box.style.transform = `translate3d(${dx * k}px,${dy * k - 30 * hop}px,${60 * hop}px) rotateY(${180 * k + sway}deg) rotateX(${8 * hop}deg) scale(${mix(r.width / W, 1, k)},${mix(r.height / H, 1, k)})`;
+      shine.style.transform = `translateX(${mix(-130, 330, Math.min(1, Math.max(0, (t - 1.4) / 1.1)))}%) skewX(-20deg)`;
+      day.style.opacity = 0; for (const e of rest) e.style.opacity = mix(1, .22, k);
+      requestAnimationFrame(step);
+    };
+    step();
+  }
+  document.addEventListener('close', () => { const o = later; if (o && document.getElementById(o.id)) best(o) }, true);
   intro();
-  return {mount, get running() { return !!raf }};
+  return {mount, best, get running() { return !!raf }};
 })();
