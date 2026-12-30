@@ -328,7 +328,9 @@ const price = n => String(n); // plain, as Tom types it: 20000 or 20000.25, neve
 function tradeForm(o) {
   const t = B.trades.find(x => x.id === o.id) || {date: iso(new Date()), time: '', setup: '', entry: null, exit: null, points: null, pnl: null, risk: null, micros: null}, had = t.setup ? t.setup.split(' + ') : [];
   const pick = (id, name, list, v) => `<label for="${id}">${name}<select id="${id}"><option value="">Not set</option>${opts(v && !list.includes(v) ? [...list, v] : list, v)}</select></label>`;
-  sheet({...o, kind: 'editTrade', at: t.row || Date.now()}, `<form novalidate><h2>${o.isNew ? 'Add trade' : 'Edit trade'}</h2><p class="mute" style="margin:0">Enter a copied trade once. Trades don't count in your P&amp;L or calendar.</p>
+  sheet({...o, kind: 'editTrade', at: t.row || Date.now()}, `<form novalidate><h2>${o.isNew ? 'Add trade' : t.pnl === null ? 'Add result' : 'Edit trade'}</h2><p class="mute" style="margin:0">Enter a copied trade once. Trades don't count in your P&amp;L or calendar.</p>
+    ${o.isNew || t.pnl === null ? `<label for="f-said">${o.isNew ? 'Speak your trade' : 'Speak the result'}<textarea id="f-said" rows="3" maxlength="3000" autocomplete="off" placeholder="${o.isNew ? 'Long at 20000, order block, feeling patient' : 'Out at 20050, made 200 dollars'}"></textarea></label>
+    <p class="mute heard" id="f-heard" aria-live="polite">${SAYIT}</p>` : ''}
     <div class="duo">${pick('f-side', 'Side', PICK.side, t.side)}
     <label for="f-entry">Entry price<input id="f-entry" inputmode="decimal" autocomplete="off" placeholder="Optional" value="${esc(t.entry)}"></label></div>
     <div class="picks" role="group" aria-label="Setup"><span>Setup, tap all that apply</span>${[...new Set([...PICK.setup, ...had])].map(x => `<button type="button" data-setup="${esc(x)}" aria-pressed="${had.includes(x)}"${NAMES[x] ? ` aria-label="${NAMES[x]}"` : ''}>${esc(x)}</button>`).join('')}</div>
@@ -343,8 +345,26 @@ function tradeForm(o) {
     <label class="pick" for="f-shot"><span id="f-picktext"></span><input id="f-shot" type="file" accept="image/*"></label><div id="f-shotbox"></div>
     <div class="duo"><label for="f-risk">Risk ($)<input id="f-risk" inputmode="decimal" autocomplete="off" placeholder="Optional" value="${esc(t.risk)}"></label><label for="f-micros">Micros<input id="f-micros" inputmode="numeric" autocomplete="off" placeholder="Optional" value="${esc(t.micros)}"></label>
     ${pick('f-plan', 'In plan?', PICK.plan, t.plan)}${pick('f-mood', 'Mood', PICK.mood, t.mood)}</div>
-    <label for="f-note">Notes<input id="f-note" maxlength="1000" autocomplete="off" placeholder="Optional" value="${esc(t.notes)}"></label>${formEnd(o.isNew, 'Delete trade')}`);
+    <label for="f-note">Notes<textarea id="f-note" rows="2" autocomplete="off" placeholder="Optional">${esc(t.notes)}</textarea></label>${formEnd(o.isNew, 'Delete trade')}`);
   shot = t.shot ? {id: t.shot} : null; drawShot(); showPoints();
+  if ($('f-said')) { open.was = Object.fromEntries(SPOKEN.map(id => [id, $(id).value])); open.was.setup = t.setup || ''; open.byHand = new Set(); $('f-said').focus() }
+}
+// What Tom dictates with the keyboard's microphone fills the form. It only ever touches fields that were empty and that weren't changed by hand,
+// and starts over from the whole text each time, because dictation corrects itself while it runs. The words are added to the notes on Save.
+const SAYIT = 'Tap the microphone on your keyboard and talk. Your words fill the form below and are kept in the notes.';
+const SPOKEN = ['f-side', 'f-entry', 'f-exit', 'f-time', 'f-end', 'f-amount', 'f-sign', 'f-risk', 'f-micros', 'f-plan', 'f-mood'];
+function hear() {
+  const text = $('f-said').value, was = open.was, free = id => !open.byHand.has(id) && (id === 'f-sign' ? !was['f-amount'] : !was[id]);
+  const r = readTrade(text, {side: was['f-side'] || open.byHand.has('f-side') && $('f-side').value || '', closing: !open.isNew}), got = [];
+  const put = (id, v, words) => { if (!free(id)) return; const on = v !== undefined; $(id).value = on ? v : was[id]; $(id).classList.toggle('told', on); if (on && words) got.push(words) };
+  put('f-side', r.side, r.side); put('f-entry', r.entry, 'entry ' + r.entry);
+  if (free('setup')) { for (const b of $('sheet').querySelectorAll('[data-setup]')) b.setAttribute('aria-pressed', !!r.setups?.includes(b.dataset.setup)); if (r.setups) got.push(r.setups.join(' + ')) }
+  put('f-time', r.time, 'start ' + r.time); put('f-exit', r.exit, 'exit ' + r.exit); put('f-end', r.end, 'end ' + r.end);
+  const n = pricePoints();
+  put('f-amount', r.amount, (r.sign < 0 ? 'loss of $' : 'profit of $') + r.amount); put('f-sign', r.sign ? String(r.sign) : n ? (n < 0 ? '-1' : '1') : undefined);
+  put('f-risk', r.risk, 'risk $' + r.risk); put('f-micros', r.micros, plural(r.micros, 'micro')); put('f-plan', r.plan, r.plan === 'Yes' ? 'in plan' : 'not in plan'); put('f-mood', r.mood, r.mood);
+  showPoints();
+  $('f-heard').textContent = !text.trim() ? SAYIT : [got.length ? 'Filled in: ' + got.join(', ') + '.' : 'Nothing to fill in yet.', r.unsure.length ? 'Not sure about ' + r.unsure.join(', ') + ', so I left that for you.' : '', got.length ? 'Check it, then save.' : ''].filter(Boolean).join(' ');
 }
 // Points come from the prices: exit minus entry for a long, entry minus exit for a short. null until all three are filled in.
 function pricePoints() {
@@ -447,7 +467,7 @@ function save() {
     if (!v('f-date')) return complain('Choose the date.');
     const pic = shot, was = old?.shot || '';
     const id = open.id, body = {date: v('f-date'), time: v('f-time').slice(0, 5), end: v('f-end').slice(0, 5), points: pricePoints() ?? typedPoints(old), setup, side: v('f-side'), entry: entry || null, exit: exit || null, pnl: n === '' ? null : n ? n * v('f-sign') : 0, risk: risk === '' ? null : risk, micros: micros === '' ? null : +micros,
-      plan: v('f-plan'), mood: v('f-mood'), accountId: old?.accountId || '', account: old?.accountName || '', notes: v('f-note'), at: open.at};
+      plan: v('f-plan'), mood: v('f-mood'), accountId: old?.accountId || '', account: old?.accountName || '', notes: [v('f-note'), $('f-said') ? v('f-said') : ''].filter(Boolean).join('\n'), at: open.at};
     const jobs = [() => col('trades').doc(id).set({...body, shot: pic?.id || ''})];
     if (pic?.blob && !pic.id) jobs.unshift(async () => { // one upload per picture, also when Save is tapped again
       pic.up ||= cloud.shots.upload(pic.blob).catch(e => { pic.up = null; throw e });
@@ -688,7 +708,8 @@ document.addEventListener('click', e => {
   if (d.sign) { const i = b.id.slice(2); setSign(i, -d.sign); $('p-' + i).dataset.typed = 1; return }
   if (d.log) { S.log = d.log === 'log'; return redraw() }
   if (d.a === 'noshot') { shot = null; return drawShot() }
-  if (d.a === 'edit') { tradeForm({id: open.id}); if (!$('f-amount').value) $('f-exit').focus(); return }
+  if (d.a === 'edit') { tradeForm({id: open.id}); return }
+  if (d.setup) open.byHand?.add('setup');
   if (d.setup) return b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
   if (d.a === 'cancel') return back();
   if (d.a === 'delete') return remove(b);
@@ -717,7 +738,7 @@ document.addEventListener('click', e => {
   const y = $('main').scrollTop; draw(); $('main').scrollTop = d.a === 'sample' ? 0 : y;
   if (d.d && S.day) $('daycard')?.scrollIntoView({block: 'nearest'});
 });
-document.addEventListener('input', e => { if (open?.kind === 'editTrade' && /^f-(entry|exit|side|sign)$/.test(e.target.id)) showPoints(e.target.id !== 'f-sign'); if (e.target.dataset.line) e.target.dataset.typed = 1 });
+document.addEventListener('input', e => { if (e.target.id === 'f-said') return hear(); if (open?.byHand) { open.byHand.add(e.target.id); e.target.classList.remove('told') } if (open?.kind === 'editTrade' && /^f-(entry|exit|side|sign)$/.test(e.target.id)) showPoints(e.target.id !== 'f-sign'); if (e.target.dataset.line) e.target.dataset.typed = 1 });
 document.addEventListener('change', e => { if (e.target.id === 'f-date' && open?.kind === 'editPnl') return fillLines(); if (e.target.id === 'f-shot') { const f = e.target.files[0]; e.target.value = ''; if (f) pickShot(f) } });
 $('sheet').addEventListener('click', e => { if (e.target.matches('.shot img')) e.target.classList.toggle('big') });
 document.addEventListener('submit', e => { e.preventDefault(); if (!$('f-save').disabled) save() });
