@@ -76,7 +76,7 @@ function sample() {
   const out = [], d = new Date();
   for (let i = P.length - 1; i >= 0; i--) {
     while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() - 1);
-    out.unshift({row: i + 2, date: iso(d), time: ['15:52', '16:20', '17:05'][i % 3], end: ['16:04', '16:47', '17:31'][i % 3], points: Math.round(P[i] / (1 + i % 4) * 2) / 4, setup: ['Pullback', 'Breakout', 'Reversal'][i % 3], side: i % 4 ? 'Long' : 'Short',
+    out.unshift({row: i + 2, date: iso(d), time: ['15:52', '16:20', '17:05'][i % 3], end: ['16:04', '16:47', '17:31'][i % 3], points: Math.round(P[i] / (1 + i % 4) * 2) / 4, setup: ['OB', 'FVG', 'OB + FVG'][i % 3], side: i % 4 ? 'Long' : 'Short', entry: 25400 + i * 7.25, exit: 25400 + i * 7.25 + (i % 4 ? 1 : -1) * Math.round(P[i] / (1 + i % 4) * 2) / 4,
       pnl: P[i], risk: 150, micros: 1 + i % 4, plan: i % 6 ? 'Yes' : 'No', mood: ['Calm', 'Calm', 'Impatient', 'FOMO'][i % 4], account: i % 3 ? 'Cash 1' : 'Cash 2', firm: 'Apex',
       notes: i % 5 ? '' : 'Waited for the retest before entering.', check: i % 6 ? 'OK' : 'Not in plan', out: outcome(P[i], 15)});
     if (i % 3) d.setDate(d.getDate() - 1);
@@ -92,7 +92,8 @@ const FIRMS = ['My Funded Futures', 'Topstep', 'Apex']; // offered only until th
 const COPIES = ['My Funded Futures', 'Topstep']; // firms whose accounts Tom copy trades together, only within the firm
 const STATUS = ['Evaluation', 'Funded', 'Closed'];
 const WHAT = {spent: ['Evaluation', 'Activation', 'Reset', 'Monthly fee', 'Total so far', 'Other'], out: ['Payout', 'Refund', 'Total so far', 'Other']};
-const PICK = {setup: ['Pullback', 'Breakout', 'Reversal', 'Other'], side: ['Long', 'Short'], plan: ['Yes', 'No'], mood: ['Calm', 'Impatient', 'FOMO', 'Frustrated', 'Protecting gains', 'Tired']};
+// A trade can have several setups, saved as one text in this order, such as 'OB + FVG'. OB is an order block, FVG a fair value gap.
+const PICK = {setup: ['OB', 'FVG', 'Pullback', 'Breakout', 'Reversal', 'Other'], side: ['Long', 'Short'], plan: ['Yes', 'No'], mood: ['Calm', 'Impatient', 'FOMO', 'Frustrated', 'Protecting gains', 'Tired']};
 const B = {accounts: null, money: null, pnl: null, trades: null};
 let open = null; // what the bottom sheet shows: {kind: 'trade' | 'account' | 'editTrade' | 'editAccount' | 'editMoney', ...}
 const totals = list => { const t = k => Math.round(sum(list.filter(m => m.type === k).map(m => m.amount)) * 100) / 100, spent = t('spent'), out = t('out');
@@ -118,8 +119,8 @@ function openBook(rows) {
   const str = v => typeof v === 'string' ? v : '', num = v => typeof v === 'number' && isFinite(v) ? v : null;
   const all = (kind, clean) => Object.entries(rows[kind]).map(([id, d]) => clean({...d, id}));
   B.trades = all('trades', t => ({id: t.id, row: num(t.at) || 0, date: /^\d{4}-\d\d-\d\d$/.test(t.date) ? t.date : '', time: /^\d\d:\d\d$/.test(t.time) ? t.time : '', end: /^\d\d:\d\d$/.test(t.end) ? t.end : '',
-    points: num(t.points), shot: /^[\w-]{8,64}$/.test(t.shot) ? t.shot : '', setup: str(t.setup), side: str(t.side),
-    pnl: num(t.pnl) || 0, risk: num(t.risk), micros: num(t.micros), plan: str(t.plan), mood: str(t.mood), accountId: str(t.accountId), accountName: str(t.account), notes: str(t.notes)}));
+    points: num(t.points), shot: /^[\w-]{8,64}$/.test(t.shot) ? t.shot : '', setup: str(t.setup), side: str(t.side), entry: num(t.entry), exit: num(t.exit),
+    pnl: num(t.pnl), /* null while the trade is open */ risk: num(t.risk), micros: num(t.micros), plan: str(t.plan), mood: str(t.mood), accountId: str(t.accountId), accountName: str(t.account), notes: str(t.notes)}));
   B.pnl = all('pnl', x => ({id: x.id, of: str(x.account), name: str(x.name), date: /^\d{4}-\d\d-\d\d$/.test(x.date) ? x.date : '', pnl: num(x.pnl) || 0}));
   B.accounts = all('accounts', a => ({id: a.id, firm: str(a.firm) || 'Other', name: str(a.name) || 'Account', no: Number.isInteger(a.no) && a.no > 0 ? a.no : 1, status: STATUS.includes(a.status) ? a.status : 'Funded'}));
   B.money = all('money', m => ({id: m.id, account: str(m.account), type: m.type === 'out' ? 'out' : 'spent', what: str(m.what), amount: +m.amount || 0, date: /^\d{4}-\d\d-\d\d$/.test(m.date) ? m.date : '', note: str(m.note)}));
@@ -131,7 +132,7 @@ function openBook(rows) {
 const fullLabel = a => B.accounts.some(x => x !== a && x.label === a.label) ? `${a.label} (${a.firm})` : a.label;
 // Trades checked against the rules.
 function appTrades() {
-  const list = (B.trades || []).map(t => ({...t, out: outcome(t.pnl, S.rules.limit)})), every = list, q = S.rules, over = (v, max) => typeof max === 'number' && (v || 0) > max;
+  const list = (B.trades || []).map(t => ({...t, out: t.pnl === null ? 'Open' : outcome(t.pnl, S.rules.limit)})), every = list, q = S.rules, over = (v, max) => typeof max === 'number' && (v || 0) > max;
   for (const t of list) t.check = t.time && q.early && t.time < q.early ? 'Too early' : over(t.micros, q.size) ? 'Size too big' : over(t.risk, q.risk) ? 'Risk too big'
     : t.time && typeof q.stop === 'number' && sum(every.filter(x => x.date === t.date && x.time && x.time < t.time).map(x => x.pnl)) <= -q.stop ? 'After daily stop'
     : t.plan === 'No' ? 'Not in plan' : 'OK';
@@ -290,21 +291,41 @@ function savePnl() {
   if (!jobs.length && !open.lines.some((_, i) => savedPnl(i))) return complain('Enter what at least one account made.');
   write(jobs, back);
 }
+const NAMES = {OB: 'OB, order block', FVG: 'FVG, fair value gap'};
+const price = n => n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 function tradeForm(o) {
-  const t = B.trades.find(x => x.id === o.id) || {date: iso(new Date()), time: '', pnl: '', risk: null, micros: null};
+  const t = B.trades.find(x => x.id === o.id) || {date: iso(new Date()), time: '', setup: '', entry: null, exit: null, points: null, pnl: null, risk: null, micros: null}, had = t.setup ? t.setup.split(' + ') : [];
   const pick = (id, name, list, v) => `<label for="${id}">${name}<select id="${id}"><option value="">Not set</option>${opts(v && !list.includes(v) ? [...list, v] : list, v)}</select></label>`;
   sheet({...o, kind: 'editTrade', at: t.row || Date.now()}, `<form novalidate><h2>${o.isNew ? 'Add trade' : 'Edit trade'}</h2><p class="mute" style="margin:0">Enter a copied trade once. Trades don't count in your P&amp;L or calendar.</p>
-    <div class="duo"><label for="f-sign">Result<select id="f-sign"><option value="1">Profit</option><option value="-1"${t.pnl < 0 ? ' selected' : ''}>Loss</option></select></label>
-    <label for="f-amount">Amount ($)<input id="f-amount" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${t.pnl === '' ? '' : esc(Math.abs(t.pnl))}"></label>
-    <label for="f-points">Points<input id="f-points" inputmode="decimal" autocomplete="off" placeholder="Optional" value="${t.points == null ? '' : esc(Math.abs(t.points))}"></label>
-    <label for="f-date">Date<input id="f-date" type="date" value="${esc(t.date)}"></label>
-    <label for="f-time">Start time<input id="f-time" type="time" value="${esc(t.time)}"></label><label for="f-end">End time<input id="f-end" type="time" value="${esc(t.end)}"></label></div>
+    <div class="duo">${pick('f-side', 'Side', PICK.side, t.side)}
+    <label for="f-entry">Entry price<input id="f-entry" inputmode="decimal" autocomplete="off" placeholder="Optional" value="${esc(t.entry)}"></label></div>
+    <div class="picks" role="group" aria-label="Setup"><span>Setup, tap all that apply</span>${[...new Set([...PICK.setup, ...had])].map(x => `<button type="button" data-setup="${esc(x)}" aria-pressed="${had.includes(x)}"${NAMES[x] ? ` aria-label="${NAMES[x]}"` : ''}>${esc(x)}</button>`).join('')}</div>
+    <div class="duo"><label for="f-date">Date<input id="f-date" type="date" value="${esc(t.date)}"></label>
+    <label for="f-time">Start time<input id="f-time" type="time" value="${esc(t.time)}"></label></div>
+    <h3>Result</h3><p class="mute" style="margin:0">Still in the trade? Leave this empty, save, and add it later.</p>
+    <div class="duo"><label for="f-exit">Exit price<input id="f-exit" inputmode="decimal" autocomplete="off" placeholder="Optional" value="${esc(t.exit)}"></label>
+    <label for="f-end">End time<input id="f-end" type="time" value="${esc(t.end)}"></label></div>
+    <div class="sumline"><span>Points</span><output id="f-points" for="f-side f-entry f-exit"></output></div>
+    <div class="duo"><label for="f-sign">Profit or loss<select id="f-sign"><option value="1">Profit</option><option value="-1"${t.pnl < 0 ? ' selected' : ''}>Loss</option></select></label>
+    <label for="f-amount">Amount ($)<input id="f-amount" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${t.pnl === null ? '' : esc(Math.abs(t.pnl))}"></label></div>
     <label class="pick" for="f-shot"><span id="f-picktext"></span><input id="f-shot" type="file" accept="image/*"></label><div id="f-shotbox"></div>
-    <div class="duo">${pick('f-side', 'Side', PICK.side, t.side)}${pick('f-setup', 'Setup', PICK.setup, t.setup)}
-    <label for="f-risk">Risk ($)<input id="f-risk" inputmode="decimal" autocomplete="off" placeholder="Optional" value="${esc(t.risk)}"></label><label for="f-micros">Micros<input id="f-micros" inputmode="numeric" autocomplete="off" placeholder="Optional" value="${esc(t.micros)}"></label>
+    <div class="duo"><label for="f-risk">Risk ($)<input id="f-risk" inputmode="decimal" autocomplete="off" placeholder="Optional" value="${esc(t.risk)}"></label><label for="f-micros">Micros<input id="f-micros" inputmode="numeric" autocomplete="off" placeholder="Optional" value="${esc(t.micros)}"></label>
     ${pick('f-plan', 'In plan?', PICK.plan, t.plan)}${pick('f-mood', 'Mood', PICK.mood, t.mood)}</div>
     <label for="f-note">Notes<input id="f-note" maxlength="1000" autocomplete="off" placeholder="Optional" value="${esc(t.notes)}"></label>${formEnd(o.isNew, 'Delete trade')}`);
-  shot = t.shot ? {id: t.shot} : null; drawShot();
+  shot = t.shot ? {id: t.shot} : null; drawShot(); showPoints();
+}
+// Points come from the prices: exit minus entry for a long, entry minus exit for a short. null until all three are filled in.
+function pricePoints() {
+  const a = amount($('f-entry').value.trim()), b = amount($('f-exit').value.trim()), side = $('f-side').value;
+  return a && b && side ? Math.round((side === 'Short' ? a - b : b - a) * 100) / 100 || 0 : null;
+}
+// Points typed before the app worked them out stay with their trade until it gets both prices.
+const typedPoints = t => t && t.points != null && (t.entry == null || t.exit == null) ? Math.abs(t.points) * $('f-sign').value || 0 : null;
+function showPoints(typing) {
+  const n = pricePoints(), p = n ?? typedPoints(B.trades.find(t => t.id === open.id)), out = $('f-points');
+  if (typing && n) $('f-sign').value = n < 0 ? '-1' : '1';
+  out.className = p === null ? 'mute' : tone(p);
+  out.textContent = p !== null ? pts(p) : $('f-entry').value && $('f-exit').value && !$('f-side').value ? 'Choose Long or Short' : 'Worked out from the prices';
 }
 // The screenshot of the open trade form: {id} is saved, {blob, url} is picked but not yet uploaded, null is none.
 let shot = null;
@@ -383,13 +404,17 @@ function save() {
   }
   if (open.kind === 'editPnl') return savePnl();
   if (open.kind === 'editTrade') {
-    const n = amount(v('f-amount'), true), risk = v('f-risk') && amount(v('f-risk'), true), micros = v('f-micros'), old = B.trades.find(t => t.id === open.id);
+    const n = v('f-amount') ? amount(v('f-amount'), true) : '', entry = v('f-entry') && amount(v('f-entry')), exit = v('f-exit') && amount(v('f-exit')), risk = v('f-risk') && amount(v('f-risk'), true), micros = v('f-micros'), old = B.trades.find(t => t.id === open.id);
+    const setup = [...$('sheet').querySelectorAll('[data-setup][aria-pressed=true]')].map(b => b.dataset.setup).join(' + ');
+    if (entry === null || exit === null) return complain('Enter prices as numbers, such as 25431.25.');
+    if (entry && exit && !v('f-side')) return complain('Choose Long or Short, so the points can be worked out.');
     if (n === null || risk === null) return complain('Enter amounts as numbers, such as 149 or 149.50.');
     if (micros && !/^\d{1,5}$/.test(micros)) return complain('Enter micros as a whole number.');
-    const p = v('f-points').replace(',', '.'); if (p && !/^\d{1,6}(\.\d{1,5})?$/.test(p)) return complain('Enter points as a number, such as 12 or 12.25.');
+    if (n === '' && (exit || v('f-end'))) return complain('Enter the amount too, or leave the whole result empty while the trade is open.');
+    if (n === '' && !entry && !v('f-side') && !setup) return complain('Enter the entry price, or the amount if the trade is closed.');
     if (!v('f-date')) return complain('Choose the date.');
     const pic = shot, was = old?.shot || '';
-    const id = open.id, body = {date: v('f-date'), time: v('f-time').slice(0, 5), end: v('f-end').slice(0, 5), points: p ? p * v('f-sign') || 0 : null, setup: v('f-setup'), side: v('f-side'), pnl: n ? n * v('f-sign') : 0, risk: risk === '' ? null : risk, micros: micros === '' ? null : +micros,
+    const id = open.id, body = {date: v('f-date'), time: v('f-time').slice(0, 5), end: v('f-end').slice(0, 5), points: pricePoints() ?? typedPoints(old), setup, side: v('f-side'), entry: entry || null, exit: exit || null, pnl: n === '' ? null : n ? n * v('f-sign') : 0, risk: risk === '' ? null : risk, micros: micros === '' ? null : +micros,
       plan: v('f-plan'), mood: v('f-mood'), accountId: old?.accountId || '', account: old?.accountName || '', notes: v('f-note'), at: open.at};
     const jobs = [() => col('trades').doc(id).set({...body, shot: pic?.id || ''})];
     if (pic?.blob && !pic.id) jobs.unshift(async () => { // one upload per picture, also when Save is tapped again
@@ -424,8 +449,8 @@ const lim = () => S.sample ? 15 : S.rules.limit;
 const newest = ts => [...ts].sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.row - a.row);
 let shown = [];
 const row = (t, dated) => { shown.push(t); return `<button class="row" data-t="${shown.length - 1}"><div>${esc([t.side, t.setup].filter(Boolean).join(', ') || 'Trade')}
-  <small>${esc([dated && t.date && fmt(t.date, {day: 'numeric', month: 'short'}), t.time && t.end ? t.time + ' to ' + t.end : t.time].filter(Boolean).join(' · '))}${t.check && t.check !== 'OK' ? ` <span class="tag">${esc(t.check)}</span>` : ''}</small></div>
-  <b class="${t.out === 'Stop Flat' ? '' : tone(t.pnl)}">${money(t.pnl, 1)}${t.points == null ? '' : `<small>${pts(t.points)}</small>`}</b></button>` };
+  <small>${esc([dated && t.date && fmt(t.date, {day: 'numeric', month: 'short'}), t.time && t.end ? t.time + ' to ' + t.end : t.time, t.entry != null && 'in at ' + price(t.entry)].filter(Boolean).join(' · '))}${t.check && t.check !== 'OK' ? ` <span class="tag">${esc(t.check)}</span>` : ''}</small></div>
+  <b class="${t.out === 'Stop Flat' ? '' : tone(t.pnl)}">${t.out === 'Open' ? '<span class="tag">Open</span>' : money(t.pnl, 1)}${t.points == null ? '' : `<small>${pts(t.points)}</small>`}</b></button>` };
 const split = (a, b) => a + b ? `<div class="split">${a ? `<i style="flex:${a}"></i>` : '<i hidden></i>'}${b ? `<i style="flex:${b}"></i>` : ''}</div>` : '';
 const pct = v => dash(v, x => Math.round(x * 100) + '%');
 
@@ -548,7 +573,7 @@ const V = {
   },
   trades(ts, st) {
     const seg = `<div class="seg"><button data-log="log" aria-pressed="${S.log}">Trades</button><button data-log="stats" aria-pressed="${!S.log}">Statistics</button></div>`;
-    if (!S.log) return seg + tradeStats(ts, st);
+    if (!S.log) return seg + tradeStats(ts.filter(t => t.out !== 'Open'), st);
     const list = newest(S.filter ? ts.filter(t => t.out === S.filter) : ts), byDay = new Map();
     for (const t of list.slice(0, S.max)) byDay.has(t.date) ? byDay.get(t.date).push(t) : byDay.set(t.date, [t]);
     return `${addTrade()}${seg}<div class="chips">${[['', 'All'], ['Win', 'Wins'], ['Loss', 'Losses'], ['Stop Flat', 'Stop flat']].map(([k, n]) => `<button data-f="${k}" aria-pressed="${S.filter === k}">${n}</button>`).join('')}</div>
@@ -587,7 +612,7 @@ function draw() {
   else h += warning();
   last = null;
   const seeSample = '<button class="act alt" data-a="sample">See it with sample numbers</button>', empty = (t, p, b) => `<section class="card empty"><h2>${t}</h2><p>${p}</p>${b}</section>`;
-  if (cur === 'trades') { const list = log(); $('view').innerHTML = h + (list.length ? V.trades(list, stats(list, lim())) : empty('No trades yet', "Enter a copied trade once. Trades don't count in your P&amp;L or calendar.", '<button class="act" data-a="trade">Add trade</button>')); return }
+  if (cur === 'trades') { const list = log(); $('view').innerHTML = h + (list.length ? V.trades(list, stats(list.filter(t => t.out !== 'Open'), lim())) : empty('No trades yet', "Enter a copied trade once. Trades don't count in your P&amp;L or calendar.", '<button class="act" data-a="trade">Add trade</button>')); return }
   if (cur === 'calendar') { $('view').innerHTML = h + V.calendar(ts, stats(ts, 0)); return }
   if (ts.length) { const st = stats(ts, 0); $('view').innerHTML = h + V.dashboard(ts, st); return charts(st) }
   $('view').innerHTML = h + (!S.sample && !B.accounts.length ? empty('Add your accounts first', 'Then enter what each one makes, day by day.', '<button class="act" data-tab="accounts">Go to Accounts</button> ' + seeSample)
@@ -600,10 +625,10 @@ const sizes = new ResizeObserver(() => { const w = $('view').clientWidth; if (w 
 sizes.observe($('view'));
 
 function detail(t) {
-  const f = [['Date', t.date && fmt(t.date, {weekday: 'short', day: 'numeric', month: 'long', year: 'numeric'})], ['Points', t.points == null ? '' : pts(t.points)], ['Start time', t.time], ['End time', t.end], ['Lasted', lasted(t)], ['Result', t.out],
-    ['Rule check', t.check], ['Risk', t.risk === null ? '' : money(t.risk, 1)], ['Result in R', t.risk > 0 ? (t.pnl / t.risk).toFixed(2) : ''], ['Micros', t.micros ?? ''], ['In plan?', t.plan], ['Mood', t.mood], ['Notes', t.notes]];
-  sheet({kind: 'trade', id: t.id}, `<div class="mute">${esc([t.side, t.setup].filter(Boolean).join(', ') || 'Trade')}</div><div class="hero ${t.out === 'Stop Flat' ? '' : tone(t.pnl)}">${money(t.pnl, 1)}</div>
-    <dl>${f.filter(x => x[1] !== '' && x[1] != null).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${t.shot ? shotBox({id: t.shot}) : ''}${t.id ? '<p class="bad" id="f-bad" role="alert" hidden></p><div class="duo"><button class="act alt" data-a="delete">Delete</button><button class="act" data-a="edit">Edit trade</button></div>'
+  const f = [['Date', t.date && fmt(t.date, {weekday: 'short', day: 'numeric', month: 'long', year: 'numeric'})], ['Entry price', t.entry == null ? '' : price(t.entry)], ['Exit price', t.exit == null ? '' : price(t.exit)], ['Points', t.points == null ? '' : pts(t.points)], ['Start time', t.time], ['End time', t.end], ['Lasted', lasted(t)], ['Result', t.out === 'Open' ? '' : t.out],
+    ['Rule check', t.check], ['Risk', t.risk === null ? '' : money(t.risk, 1)], ['Result in R', t.risk > 0 && t.out !== 'Open' ? (t.pnl / t.risk).toFixed(2) : ''], ['Micros', t.micros ?? ''], ['In plan?', t.plan], ['Mood', t.mood], ['Notes', t.notes]];
+  sheet({kind: 'trade', id: t.id}, `<div class="mute">${esc([t.side, t.setup].filter(Boolean).join(', ') || 'Trade')}</div><div class="hero ${t.out === 'Stop Flat' ? '' : tone(t.pnl)}">${t.out === 'Open' ? 'Open' : money(t.pnl, 1)}</div>
+    <dl>${f.filter(x => x[1] !== '' && x[1] != null).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${t.shot ? shotBox({id: t.shot}) : ''}${t.id ? '<p class="bad" id="f-bad" role="alert" hidden></p><div class="duo"><button class="act alt" data-a="delete">Delete</button><button class="act" data-a="edit">' + (t.out === 'Open' ? 'Add result' : 'Edit trade') + '</button></div>'
     : S.sample ? '<p class="mute">This is a made-up trade, so it can\'t be edited.</p><button class="act" data-a="real">Remove the sample trades</button>'
     : ''}<button class="link" style="width:100%;text-align:center;margin-top:8px" data-a="close">Close</button>`); loadShots();
 }
@@ -620,7 +645,8 @@ document.addEventListener('click', e => {
   if (d.sign) { const i = b.id.slice(2); setSign(i, -d.sign); $('p-' + i).dataset.typed = 1; return }
   if (d.log) { S.log = d.log === 'log'; return redraw() }
   if (d.a === 'noshot') { shot = null; return drawShot() }
-  if (d.a === 'edit') return tradeForm({id: open.id});
+  if (d.a === 'edit') { tradeForm({id: open.id}); if (!$('f-amount').value) $('f-exit').focus(); return }
+  if (d.setup) return b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
   if (d.a === 'cancel') return back();
   if (d.a === 'delete') return remove(b);
   if (d.a === 'rules') return rulesForm();
@@ -648,7 +674,7 @@ document.addEventListener('click', e => {
   const y = $('main').scrollTop; draw(); $('main').scrollTop = d.a === 'sample' ? 0 : y;
   if (d.d && S.day) $('daycard')?.scrollIntoView({block: 'nearest'});
 });
-document.addEventListener('input', e => { if (e.target.dataset.line) e.target.dataset.typed = 1 });
+document.addEventListener('input', e => { if (open?.kind === 'editTrade' && /^f-(entry|exit|side|sign)$/.test(e.target.id)) showPoints(e.target.id !== 'f-sign'); if (e.target.dataset.line) e.target.dataset.typed = 1 });
 document.addEventListener('change', e => { if (e.target.id === 'f-date' && open?.kind === 'editPnl') return fillLines(); if (e.target.id === 'f-shot') { const f = e.target.files[0]; e.target.value = ''; if (f) pickShot(f) } });
 $('sheet').addEventListener('click', e => { if (e.target.matches('.shot img')) e.target.classList.toggle('big') });
 document.addEventListener('submit', e => { e.preventDefault(); if (!$('f-save').disabled) save() });
