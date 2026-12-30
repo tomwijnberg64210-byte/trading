@@ -2,12 +2,13 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const TABS = {
-  dashboard: ['Dashboard', '<path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/>'],
-  calendar: ['Calendar', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'],
-  trades: ['Trades', '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'],
-  accounts: ['Accounts', '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2M7 3h10"/>'],
-  news: ['News', '<path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M7.500 9h6M7.500 12.500h6M7.500 16h4"/>']
+  dashboard: ['Dashboard', '<path d="M224,64V208H32V48H208A16,16,0,0,1,224,64Z" opacity="0.2"/><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"/>'],
+  calendar: ['Calendar', '<path d="M216,48V88H40V48a8,8,0,0,1,8-8H208A8,8,0,0,1,216,48Z" opacity="0.2"/><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Zm-68-76a12,12,0,1,1-12-12A12,12,0,0,1,140,132Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,184,132ZM96,172a12,12,0,1,1-12-12A12,12,0,0,1,96,172Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,140,172Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,184,172Z"/>'],
+  trades: ['Trades', '<path d="M80,40V216H48a8,8,0,0,1-8-8V48a8,8,0,0,1,8-8Z" opacity="0.2"/><path d="M184,112a8,8,0,0,1-8,8H112a8,8,0,0,1,0-16h64A8,8,0,0,1,184,112Zm-8,24H112a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm48-88V208a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V48A16,16,0,0,1,48,32H208A16,16,0,0,1,224,48ZM48,208H72V48H48Zm160,0V48H88V208H208Z"/>'],
+  accounts: ['Accounts', '<path d="M224,80V192a8,8,0,0,1-8,8H56a16,16,0,0,1-16-16V56A16,16,0,0,0,56,72H216A8,8,0,0,1,224,80Z" opacity="0.2"/><path d="M216,64H56a8,8,0,0,1,0-16H192a8,8,0,0,0,0-16H56A24,24,0,0,0,32,56V184a24,24,0,0,0,24,24H216a16,16,0,0,0,16-16V80A16,16,0,0,0,216,64Zm0,128H56a8,8,0,0,1-8-8V78.63A23.84,23.84,0,0,0,56,80H216Zm-48-60a12,12,0,1,1,12,12A12,12,0,0,1,168,132Z"/>'],
+  news: ['News', '<path d="M224,64V184a16,16,0,0,1-16,16H32a16,16,0,0,0,16-16V64a8,8,0,0,1,8-8H216A8,8,0,0,1,224,64Z" opacity="0.2"/><path d="M88,112a8,8,0,0,1,8-8h80a8,8,0,0,1,0,16H96A8,8,0,0,1,88,112Zm8,40h80a8,8,0,0,0,0-16H96a8,8,0,0,0,0,16ZM232,64V184a24,24,0,0,1-24,24H32A24,24,0,0,1,8,184.11V88a8,8,0,0,1,16,0v96a8,8,0,0,0,16,0V64A16,16,0,0,1,56,48H216A16,16,0,0,1,232,64Zm-16,0H56V184a23.84,23.84,0,0,1-1.37,8H208a8,8,0,0,0,8-8Z"/>']
 };
+const PLUS = '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,128a96,96,0,1,1-96-96A96,96,0,0,1,224,128Z" opacity="0.2"/><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm48-88a8,8,0,0,1-8,8H136v32a8,8,0,0,1-16,0V136H88a8,8,0,0,1,0-16h32V88a8,8,0,0,1,16,0v32h32A8,8,0,0,1,176,128Z"/></svg>';
 // Limits used until Tom changes them under Rules and settings. A trade within `limit` of zero is Stop Flat.
 const RULES = {early: '15:45', risk: 250, stop: 600, size: 5, limit: 15};
 const S = {rules: RULES, at: 0, err: null, busy: false, sample: false,
@@ -467,8 +468,8 @@ function chart(id, days, key) {
   svg.onpointerleave = svg.onpointercancel = () => { cur.setAttribute('visibility', 'hidden'); out.textContent = rest };
 }
 
-const addPnl = () => B.pnl ? '<button class="act" style="margin:0" data-a="pnl">Add P&amp;L</button>' : '';
-const addTrade = () => B.trades ? '<button class="act" style="margin:0" data-a="trade">Add trade</button>' : '';
+const addPnl = () => B.pnl ? '<button class="act" style="margin:0" data-a="pnl">' + PLUS + 'Add P&amp;L</button>' : '';
+const addTrade = () => B.trades ? '<button class="act" style="margin:0" data-a="trade">' + PLUS + 'Add trade</button>' : '';
 // US market days off. Stock market: NYSE's 2026 to 2028 calendar. NASDAQ futures: CME Globex hours as listed by Topstep (2026) and by CrossTrade and FinanceCalendar (2027).
 // A third value is when NASDAQ futures stop that day, in UTC. Without one they are closed all day. A fourth means the stock market also trades a short day.
 const OFF = {
@@ -571,7 +572,7 @@ function draw() {
   if (!plain && B.accounts && S.acct && (firms0.length < 2 || !firms0.includes(S.acct.slice(5)))) S.acct = '';
   $('accounts').hidden = firms0.length < 2;
   $('accounts').innerHTML = firms0.length > 1 ? ['', ...firms0].map(f => `<button data-acct="${esc(f && 'firm:' + f)}" aria-pressed="${f === S.acct.slice(5)}">${esc(f || 'All accounts')}</button>`).join('') : '';
-  $('tabs').innerHTML = Object.entries(TABS).map(([k, [n, p]]) => `<button data-tab="${k}" ${k === cur ? 'aria-current="page"' : ''}><svg class="i" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${n}</button>`).join('');
+  $('tabs').innerHTML = Object.entries(TABS).map(([k, [n, p]]) => `<button data-tab="${k}" ${k === cur ? 'aria-current="page"' : ''}><svg class="ph" viewBox="0 0 256 256" aria-hidden="true">${p}</svg>${n}</button>`).join('');
   if (cur === 'accounts') {
     const firms = myFirms(); if (!firms.includes(S.firm)) S.firm = '';
     $('accounts').hidden = firms.length < 2;
