@@ -1,5 +1,6 @@
 {
 const $ = id => document.getElementById(id);
+const VIEW = cloud.viewing; // opened with a view-only link: nothing that adds, edits or deletes is shown, and the database refuses it too
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const TABS = {
   dashboard: ['Dashboard', '<path d="M224,64V208H32V48H208A16,16,0,0,1,224,64Z" opacity="0.2"/><path d="M232,208a8,8,0,0,1-8,8H32a8,8,0,0,1-8-8V48a8,8,0,0,1,16,0V156.69l50.34-50.35a8,8,0,0,1,11.32,0L128,132.69,180.69,80H160a8,8,0,0,1,0-16h40a8,8,0,0,1,8,8v40a8,8,0,0,1-16,0V91.31l-58.34,58.35a8,8,0,0,1-11.32,0L96,123.31l-56,56V200H224A8,8,0,0,1,232,208Z"/>'],
@@ -54,13 +55,13 @@ function stats(ts, lim) {
 }
 
 // ---- reading the journal
-const why = e => ({no_table: 'The database is not set up yet. Run setup.sql in Supabase, then try again.'}[e.code] || 'No connection to your journal right now.');
+const why = e => ({link_off: 'This link has been switched off or replaced. Ask for a new one.', no_table: 'The database is not set up yet. Run setup.sql in Supabase, then try again.'}[e.code] || 'No connection to your journal right now.');
 async function load() {
   if (tab() === 'news') loadPrices();
   if (S.busy) return;
   S.busy = true; head();
   try { await cloud.refresh(); S.at = Date.now(); S.err = null }
-  catch (e) { S.err = e?.code ? e : {code: 'offline'}; if (S.err.code === 'signed_out') { S.busy = false; return signedOut() } }
+  catch (e) { S.err = e?.code ? e : {code: 'offline'}; if (S.err.code === 'signed_out') { S.busy = false; return signedOut() } if (S.err.code === 'link_off') { const off = S.err; if ($('sheet').open) $('sheet').close(); clear(); S.err = off; return redraw() } }
   S.busy = false; redraw();
   loadNews();
 }
@@ -184,12 +185,16 @@ function curve(ts) {
   const lo = Math.min(...l), hi = Math.max(...l), y = v => (27 - (v - lo) / (hi - lo || 1) * 24).toFixed(1), x = i => (1 + i / (l.length - 1) * 88).toFixed(1), line = l.map((v, i) => x(i) + ' ' + y(v)).join('L');
   return `<svg class="spark" viewBox="0 0 90 30" aria-hidden="true"><path d="M1 ${y(0)}L${line}L89 ${y(0)}Z" fill="currentColor" fill-opacity=".16"/><path d="M${line}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
+const SETTINGS = '<div class="duo"><button class="link" style="text-align:center" data-a="share">Share your journal</button><button class="link" style="text-align:center" data-a="rules">Rules and settings</button></div>';
+// A line that opens a form when tapped, or just a line for someone who can only look.
+const line = (attr, inner) => VIEW ? `<div class="row">${inner}</div>` : `<button class="row" ${attr}>${inner}</button>`;
 // One card per account, green when it is up and red when it is down, with the totals of the chosen firm and month above. Everything is added with the + button.
 const myFirms = () => [...new Set((B.accounts || []).map(a => a.firm))].sort((a, b) => a.localeCompare(b));
 function accountsView() {
   if (!B.pnl) return waiting();
+  if (!B.accounts.length && VIEW) return `${warning()}<section class="card empty"><h2>No accounts yet</h2></section>`;
   if (!B.accounts.length) return `${warning()}<section class="card empty"><h2>No accounts yet</h2><p>Add your first account to track its P&amp;L, costs and payouts.</p><button class="act" data-a="firms">Add account</button></section>
-    <button class="link" style="text-align:center" data-a="rules">Rules and settings</button>`;
+    ${SETTINGS}`;
   const m = S.period ?? thisMonth(), f = S.firm, list = B.accounts.filter(a => !f || a.firm === f).sort((a, b) => (a.status === 'Closed') - (b.status === 'Closed') || a.firm.localeCompare(b.firm) || byName(a, b));
   const ids = new Set(list.map(a => a.id)), book = B.money.filter(x => ids.has(x.account)), cash = book.filter(x => inMonth(m, x)), t = totals(cash);
   const ts = real().filter(x => (!m || x.date.startsWith(m)) && (!f || ids.has(x.of))), loose = ts.filter(x => !x.of), pnl = pnlOf(ts), lump = m ? totals(book.filter(x => x.what === LUMP)) : null;
@@ -206,8 +211,35 @@ function accountsView() {
       <div class="l2"><span>Spent<em>${dash0(x.spent)}</em></span><span>Payouts<em>${dash0(x.out)}</em></span><span>In pocket<em class="${tone(x.net)}">${x.spent || x.out ? money(x.net, 1) : dash0(0)}</em></span></div></button>` }).join('')}
     ${loose.length ? `<div class="card acc"><div class="l1"><div><strong>Deleted accounts</strong><small>Still counted in your totals</small></div><b class="${tone(pnlOf(loose))}">${money(pnlOf(loose), 1)}</b></div></div>` : ''}</div>
   ${COPIES.includes(f) && active > 1 ? `<p class="mute" style="margin:0;text-align:center">Copy group: ${active} accounts traded together</p>` : ''}
-  <button class="link" style="text-align:center" data-a="rules">Rules and settings</button>
-  <button class="plus" data-a="add" aria-label="Add"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
+  ${VIEW ? '' : SETTINGS + `<button class="plus" data-a="add" aria-label="Add"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`}`;
+}
+// The view-only link. Whoever has it sees the whole journal, so the sheet says so before there is one.
+const shareUrl = code => location.origin + location.pathname + '#view=' + code;
+async function shareSheet() {
+  shareView('<p class="mute">Checking your link</p>'); const mine = open;
+  try { const code = await cloud.link.get(); if (open === mine) shareState(code) }
+  catch { if (open === mine) shareView('<p class="bad">Can\'t check your link right now. Check your connection and try again.</p><button class="act" data-a="share">Try again</button>') }
+}
+const shareView = body => sheet({kind: 'share'}, `<h2 style="font-size:20px;margin:0 0 8px">Share your journal</h2>${body}<p class="bad" id="f-bad" role="alert" hidden></p>${closeLink}`);
+function shareState(code) {
+  const sees = '<p style="margin:0 0 8px">The person sees all of it, with your real numbers: P&amp;L, trades with your notes and screenshots, accounts, costs and payouts. They can\'t change anything.</p>';
+  shareView(code ? `<p style="margin:0 0 8px"><b class="pos">Your link is on.</b> Anyone who has it can open your journal.</p>${sees}<button class="act" data-link="send">Send the link</button><div class="duo" style="margin-top:12px"><button class="act alt" data-link="copy">Copy link</button><button class="act alt" data-link="open">Preview it</button></div>
+    <div class="duo"><button class="link" data-link="new">Make a new link</button><button class="link neg" style="text-align:right" data-link="off">Switch off</button></div>`
+    : `${sees}<p class="mute" style="margin:0">Anyone who gets the link can open it, so send it only to someone you trust. You can switch it off here at any time.</p><button class="act" data-link="make">Make my link</button>`);
+  open.code = code;
+}
+async function linkTap(b) {
+  const does = b.dataset.link, mine = open, url = shareUrl(mine.code), here = () => open === mine;
+  if (does === 'open') return window.open(url, '_blank', 'noopener');
+  if (does === 'copy') return navigator.clipboard.writeText(url).then(() => { b.textContent = 'Copied' }, () => complain('Could not copy the link. Try Send the link.'));
+  if (does === 'send') return navigator.share ? navigator.share({url}).catch(e => { if (e.name !== 'AbortError') complain('Could not open the share menu. Try Copy link.') }) : complain('This browser has no share menu. Use Copy link.');
+  if (does !== 'make' && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to confirm'; return complain('The link you sent stops working right away.') }
+  const all = $('sheet').querySelectorAll('button'); all.forEach(x => x.disabled = true);
+  try {
+    if (does !== 'make') await cloud.link.off();
+    const code = does === 'off' ? '' : await cloud.link.make();
+    if (here()) shareState(code);
+  } catch { if (here()) { await shareSheet(); complain('That did not work. Check your connection, then look here if your link is on or off.') } }
 }
 const choice = (attr, name, hint) => `<button class="row" ${attr}><div><strong>${name}</strong>${hint ? `<small>${hint}</small>` : ''}</div></button>`;
 const closeLink = '<button class="link" style="width:100%;text-align:center;margin-top:8px" data-a="close">Close</button>';
@@ -262,12 +294,12 @@ function accountSheet(id) {
     <div class="duo" style="margin-bottom:12px"><div><span class="mute">PNL ${monthName(m)}</span><b class="${tone(pm)}">${money(pm, 1)}</b></div><div><span class="mute">PNL all time</span><b class="${tone(p)}">${money(p, 1)}</b></div></div>
     <div class="tri"><div><span class="mute">Spent</span><b>${money(t.spent, 1)}</b></div><div><span class="mute">Payouts</span><b>${money(t.out, 1)}</b></div><div><span class="mute">In pocket</span><b class="${tone(t.net)}">${money(t.net, 1)}</b></div></div>
     <p class="mute" style="margin:4px 0 0">Spent, payouts and in pocket are for all time.</p>
-    <button class="act" data-a="pnl" data-for="${esc(id)}">Add P&amp;L</button>
-    <div class="duo" style="margin:12px 0 8px"><button class="act alt" data-add="spent" data-for="${esc(id)}">Add cost</button><button class="act alt" data-add="out" data-for="${esc(id)}">Add payout</button></div>
-    ${ts.length ? `<h3>P&amp;L by day</h3>${ts.slice(0, 10).map(x => `<button class="row" data-a="pnl" data-for="${esc(id)}" data-date="${x.date}"><div>${x.date ? fmt(x.date, {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'}) : 'No date'}</div><b class="${tone(x.pnl)}">${money(x.pnl, 1)}</b></button>`).join('')}${ts.length > 10 ? '<p class="mute">Older days are in the calendar.</p>' : ''}` : ''}
-    <h3>Costs and payouts</h3>${list.map(m => `<button class="row" data-money="${esc(m.id)}"><div>${esc(m.what || 'Entry')}<small>${esc([m.date && fmt(m.date, {day: 'numeric', month: 'short', year: 'numeric'}), m.note].filter(Boolean).join(' · '))}</small></div><b class="${m.type === 'out' ? 'pos' : 'neg'}">${money(m.type === 'out' ? m.amount : -m.amount, 1)}</b></button>`).join('') || '<p class="mute">No money entered yet.</p>'}
-    <button class="link" data-more="${esc(id)}">Add more accounts like this</button>
-    <div class="duo"><button class="link" data-edit="${esc(id)}">Edit account</button><button class="link" style="text-align:right" data-a="close">Close</button></div>`);
+    ${VIEW ? '' : `<button class="act" data-a="pnl" data-for="${esc(id)}">Add P&amp;L</button>
+    <div class="duo" style="margin:12px 0 8px"><button class="act alt" data-add="spent" data-for="${esc(id)}">Add cost</button><button class="act alt" data-add="out" data-for="${esc(id)}">Add payout</button></div>`}
+    ${ts.length ? `<h3>P&amp;L by day</h3>${ts.slice(0, 10).map(x => line(`data-a="pnl" data-for="${esc(id)}" data-date="${x.date}"`, `<div>${x.date ? fmt(x.date, {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'}) : 'No date'}</div><b class="${tone(x.pnl)}">${money(x.pnl, 1)}</b>`)).join('')}${ts.length > 10 ? '<p class="mute">Older days are in the calendar.</p>' : ''}` : ''}
+    <h3>Costs and payouts</h3>${list.map(m => line(`data-money="${esc(m.id)}"`, `<div>${esc(m.what || 'Entry')}<small>${esc([m.date && fmt(m.date, {day: 'numeric', month: 'short', year: 'numeric'}), m.note].filter(Boolean).join(' · '))}</small></div><b class="${m.type === 'out' ? 'pos' : 'neg'}">${money(m.type === 'out' ? m.amount : -m.amount, 1)}</b>`)).join('') || '<p class="mute">No money entered yet.</p>'}
+    ${VIEW ? closeLink : `<button class="link" data-more="${esc(id)}">Add more accounts like this</button>
+    <div class="duo"><button class="link" data-edit="${esc(id)}">Edit account</button><button class="link" style="text-align:right" data-a="close">Close</button></div>`}`);
 }
 const opts = (list, v) => list.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
 const formEnd = (isNew, del) => `<p class="bad" id="f-bad" role="alert" hidden></p><button class="act" id="f-save">Save</button>
@@ -545,8 +577,8 @@ function chart(id, days, key) {
   svg.onpointerleave = svg.onpointercancel = () => { cur.setAttribute('visibility', 'hidden'); out.textContent = rest };
 }
 
-const addPnl = () => B.pnl ? '<button class="act" style="margin:0" data-a="pnl">' + PLUS + 'Add P&amp;L</button>' : '';
-const addTrade = () => B.trades ? '<button class="act" style="margin:0" data-a="trade">' + PLUS + 'Add trade</button>' : '';
+const addPnl = () => B.pnl && !VIEW ? '<button class="act" style="margin:0" data-a="pnl">' + PLUS + 'Add P&amp;L</button>' : '';
+const addTrade = () => B.trades && !VIEW ? '<button class="act" style="margin:0" data-a="trade">' + PLUS + 'Add trade</button>' : '';
 // US market days off. Stock market: NYSE's 2026 to 2028 calendar. NASDAQ futures: CME Globex hours as listed by Topstep (2026) and by CrossTrade and FinanceCalendar (2027).
 // A third value is when NASDAQ futures stop that day, in UTC. Without one they are closed all day. A fourth means the stock market also trades a short day.
 const OFF = {
@@ -604,8 +636,8 @@ function fiveWeeks(st) {
   return Array.from({length: 25}, (_, i) => { const x = new Date(d); x.setDate(d.getDate() + Math.floor(i / 5) * 7 + i % 5); const k = iso(x); return {date: k, pnl: st?.map.get(k)?.pnl ?? null} });
 }
 const daysCard = days => { const n = days.filter(d => d.pnl != null).length;
-  return `<section class="card"><div class="head" style="margin:0"><h2>Your days in 3D</h2><span id="days3d-v">Last 5 weeks</span></div><canvas id="days3d"${n ? "" : ' class="low"'} role="img" aria-label="${n ? `P&amp;L of ${plural(n, 'day')} in the last five weeks, as 3D bars` : 'No days yet'}"></canvas>
-    <p class="mute" style="margin:0;text-align:center">${n ? 'Tap a bar to see the day, drag to turn' : 'Each day you enter becomes a bar here'}</p></section>` };
+  return `<section class="card"><div class="head" style="margin:0"><h2>${VIEW ? 'Days' : 'Your days'} in 3D</h2><span id="days3d-v">Last 5 weeks</span></div><canvas id="days3d"${n ? "" : ' class="low"'} role="img" aria-label="${n ? `P&amp;L of ${plural(n, 'day')} in the last five weeks, as 3D bars` : 'No days yet'}"></canvas>
+    <p class="mute" style="margin:0;text-align:center">${n ? 'Tap a bar to see the day, drag to turn' : VIEW ? 'Each day with P&amp;L becomes a bar here' : 'Each day you enter becomes a bar here'}</p></section>` };
 const show3d = st => motion.mount(fiveWeeks(st), d => { $('days3d-v').textContent = d ? fmt(d.date, {weekday: 'short', day: 'numeric', month: 'short'}) + ': ' + money(d.pnl) : 'Last 5 weeks' });
 const V = {
   dashboard(ts, st) {
@@ -634,10 +666,10 @@ const V = {
       return Array.from({length: 5}, (_, i) => w * 7 - lead + 1 + i).map(i => i < 1 || i > n ? '<i></i>' : cell(i)).join('') + `<div class="wk ${ds.length ? tone(p) : ''}">${ds.length ? `<b>${short(p)}</b><small>${plural(ds.length, 'day')}</small>` : '<small>–</small>'}</div>` }).join('');
     return `<section class="card month1"><div class="bar">${arrow(-1, 'Previous month', 'M15 5l-7 7 7 7')}<h2>${first.toLocaleDateString('en-GB', {month: 'long'})} <span>${first.getFullYear()}</span></h2>${arrow(1, 'Next month', 'M9 5l7 7-7 7')}<b class="${tone(total)}">${money(total)}</b></div>
       <div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Week'].map(d => `<span>${d}</span>`).join('')}${rows}</div>
-      <p class="mute">${inM.length ? kinds.join(' · ') : 'No P&amp;L this month. Tap a day to add it.'}</p></section>
+      <p class="mute">${inM.length ? kinds.join(' · ') : 'No P&amp;L this month.' + (VIEW ? '' : ' Tap a day to add it.')}</p></section>
     ${wkend.length ? `<section class="card"><div class="head" style="margin-bottom:4px"><h2>Dated on a weekend</h2></div>${wkend.map(d => `<button class="row" data-d="${d.date}"><div>${fmt(d.date, {weekday: 'long', day: 'numeric', month: 'long'})}<small>Counted in the month</small></div><b class="${tone(d.pnl)}">${money(d.pnl)}</b></button>`).join('')}</section>` : ''}
     ${S.day?.startsWith(m) ? `<section class="card" id="daycard"><div class="head"><h2>${fmt(S.day, {weekday: 'long', day: 'numeric', month: 'long'})}</h2>${sel ? `<b class="${tone(sel.pnl)}">${money(sel.pnl, 1)}</b>` : ''}</div>${sel ? [...sel.list].sort((a, b) => a.account.localeCompare(b.account, 'en', {numeric: true})).map(x => `<div class="row"><div>${esc(x.account)}<small>${esc(x.firm)}</small></div><b class="${tone(x.pnl)}">${money(x.pnl, 1)}</b></div>`).join('') : '<p class="mute" style="margin:0">No P&amp;L for this day yet.</p>'}
-      ${S.sample ? '' : `<button class="act alt" data-a="pnl" data-date="${S.day}">${sel ? 'Edit this day' : 'Add P&amp;L for this day'}</button>`}</section>` : addPnl()}
+      ${S.sample || VIEW ? '' : `<button class="act alt" data-a="pnl" data-date="${S.day}">${sel ? 'Edit this day' : 'Add P&amp;L for this day'}</button>`}</section>` : addPnl()}
     ${marketCard(m, n)}`;
   },
   trades(ts, st) {
@@ -650,10 +682,10 @@ const V = {
     ${list.length > S.max ? '<button class="act" data-a="more">Show older trades</button>' : ''}`;
   }
 };
-const tab = () => TABS[location.hash.slice(1)] ? location.hash.slice(1) : 'dashboard';
+const tab = () => { const t = location.hash.slice(1 + cloud.base.length); return TABS[t] ? t : 'dashboard' };
 
 function head() {
-  $('title').textContent = TABS[tab()][0];
+  $('title').innerHTML = TABS[tab()][0] + (VIEW ? '<small>View only</small>' : '');
   $('refresh').classList.toggle('busy', S.busy);
   $('when').textContent = S.busy ? 'Updating' : S.at ? (iso(new Date(S.at)) === iso(new Date()) ? '' : fmt(iso(new Date(S.at)), {day: 'numeric', month: 'short'}) + ' ')
     + new Date(S.at).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}) : 'Refresh';
@@ -681,10 +713,10 @@ function draw() {
   else h += warning();
   last = null;
   const seeSample = '<button class="act alt" data-a="sample">See it with sample numbers</button>', empty = (t, p, b) => `<section class="card empty"><h2>${t}</h2><p>${p}</p>${b}</section>`;
-  if (cur === 'trades') { const list = log(); $('view').innerHTML = h + (list.length ? V.trades(list, stats(list.filter(t => t.out !== 'Open'), lim())) : empty('No trades yet', "Enter a copied trade once. Trades don't count in your P&amp;L or calendar.", '<button class="act" data-a="trade">Add trade</button>')); return }
+  if (cur === 'trades') { const list = log(); $('view').innerHTML = h + (list.length ? V.trades(list, stats(list.filter(t => t.out !== 'Open'), lim())) : VIEW ? empty('No trades yet', '', '') : empty('No trades yet', "Enter a copied trade once. Trades don't count in your P&amp;L or calendar.", '<button class="act" data-a="trade">Add trade</button>')); return }
   if (cur === 'calendar') { const st = stats(ts, 0); $('view').innerHTML = h + V.calendar(ts, st); showBest(bestDay(st, S.month)); return }
   if (ts.length) { const st = stats(ts, 0); $('view').innerHTML = h + V.dashboard(ts, st); show3d(st); return charts(st) }
-  $('view').innerHTML = h + (!S.sample && !B.accounts.length ? empty('Add your accounts first', 'Then enter what each one makes, day by day.', '<button class="act" data-tab="accounts">Go to Accounts</button> ' + seeSample)
+  $('view').innerHTML = h + (VIEW ? empty('No P&amp;L yet', '', '') + daysCard(fiveWeeks()) : !S.sample && !B.accounts.length ? empty('Add your accounts first', 'Then enter what each one makes, day by day.', '<button class="act" data-tab="accounts">Go to Accounts</button> ' + seeSample)
     : empty('No P&amp;L yet', S.acct ? `Nothing entered for ${esc(S.acct.slice(5))}.` : 'Enter what each account made today, and your dashboard and calendar fill in.', '<button class="act" data-a="pnl">Add P&amp;L</button> ' + (S.acct ? '' : seeSample)) + daysCard(fiveWeeks()));
   show3d();
 }
@@ -698,7 +730,7 @@ function detail(t) {
   const f = [['Date', t.date && fmt(t.date, {weekday: 'short', day: 'numeric', month: 'long', year: 'numeric'})], ['Entry price', t.entry == null ? '' : price(t.entry)], ['Exit price', t.exit == null ? '' : price(t.exit)], ['Points', t.points == null ? '' : pts(t.points)], ['Start time', t.time], ['End time', t.end], ['Lasted', lasted(t)], ['Result', t.out === 'Open' ? '' : t.out],
     ['Rule check', t.check], ['Risk', t.risk === null ? '' : money(t.risk, 1)], ['Result in R', t.risk > 0 && t.out !== 'Open' ? (t.pnl / t.risk).toFixed(2) : ''], ['Micros', t.micros ?? ''], ['In plan?', t.plan], ['Mood', t.mood], ['Notes', t.notes]];
   sheet({kind: 'trade', id: t.id}, `<div class="mute">${esc([t.side, t.setup].filter(Boolean).join(', ') || 'Trade')}</div><div class="hero ${t.out === 'Stop Flat' ? '' : tone(t.pnl)}">${t.out === 'Open' ? 'Open' : money(t.pnl, 1)}</div>
-    <dl>${f.filter(x => x[1] !== '' && x[1] != null).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${t.shot ? shotBox({id: t.shot}) : ''}${t.id ? '<p class="bad" id="f-bad" role="alert" hidden></p><div class="duo"><button class="act alt" data-a="delete">Delete</button><button class="act" data-a="edit">' + (t.out === 'Open' ? 'Add result' : 'Edit trade') + '</button></div>'
+    <dl>${f.filter(x => x[1] !== '' && x[1] != null).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${t.shot ? shotBox({id: t.shot}) : ''}${VIEW ? '' : t.id ? '<p class="bad" id="f-bad" role="alert" hidden></p><div class="duo"><button class="act alt" data-a="delete">Delete</button><button class="act" data-a="edit">' + (t.out === 'Open' ? 'Add result' : 'Edit trade') + '</button></div>'
     : S.sample ? '<p class="mute">This is a made-up trade, so it can\'t be edited.</p><button class="act" data-a="real">Remove the sample trades</button>'
     : ''}<button class="link" style="width:100%;text-align:center;margin-top:8px" data-a="close">Close</button>`); loadShots();
 }
@@ -706,6 +738,9 @@ document.addEventListener('click', e => {
   if (e.target === $('sheet')) return editing() ? null : $('sheet').close(); // a stray tap never loses a half-filled form
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
+  if (VIEW && (/^(trade|pnl|add|firms|edit|delete|rules|logout|noshot|share)$/.test(d.a) || ['link', 'new', 'more', 'edit', 'add', 'money', 'setup', 'sign'].some(k => k in d))) return;
+  if (d.a === 'share') return shareSheet();
+  if (d.link) return linkTap(b);
   if (b.id === 'refresh' || d.a === 'retry') return S.sample ? (S.sample = false, draw(), load()) : load();
   if (d.a === 'close') return $('sheet').close();
   if (d.a === 'trade') { S.sample = false; draw(); return tradeForm({id: fresh(), isNew: true}) }
@@ -729,7 +764,7 @@ document.addEventListener('click', e => {
   if (d.add) return moneyForm({id: fresh('money'), isNew: true, type: d.add, account: d.for || '', back: d.for || ''});
   if (d.money) return moneyForm({id: d.money, back: open.id});
   if (d.t) return detail(shown[d.t]);
-  if (d.tab) { if (d.tab === tab()) $('main').scrollTo({top: 0}); else location.hash = d.tab; return }
+  if (d.tab) { if (d.tab === tab()) $('main').scrollTo({top: 0}); else location.hash = cloud.base + d.tab; return }
   if ('acct' in d) { S.acct = d.acct; S.day = null }
   else if (d.news) S.newsDay += +d.news;
   else if ('firm' in d) S.firm = d.firm;
@@ -750,7 +785,7 @@ document.addEventListener('change', e => { if (e.target.id === 'f-date' && open?
 $('sheet').addEventListener('click', e => { if (e.target.matches('.shot img')) e.target.classList.toggle('big') });
 document.addEventListener('submit', e => { e.preventDefault(); if (!$('f-save').disabled) save() });
 $('sheet').addEventListener('close', () => { if (!$('sheet').open) open = null });
-addEventListener('hashchange', () => { if (ins && tab() === 'news') loadPrices(); draw(); $('main').scrollTop = 0 });
+addEventListener('hashchange', () => { if (location.hash.startsWith('#view=') !== VIEW || VIEW && !location.hash.startsWith('#' + cloud.base)) return location.reload(); if (ins && tab() === 'news') loadPrices(); draw(); $('main').scrollTop = 0 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ins && !editing() && Date.now() - S.at > 60000) load() });
 
 // ---- signing in
@@ -758,9 +793,12 @@ let ins = false; // signed in on this phone
 const screen = on => { ins = on; $('login').hidden = on; for (const id of ['top', 'main', 'nav']) $(id).hidden = !on };
 function signedOut() {
   if ($('sheet').open) $('sheet').close();
+  clear();
+  $('view').innerHTML = ''; $('accounts').innerHTML = ''; screen(false);
+}
+function clear() {
   for (const p of seen.values()) p.then(URL.revokeObjectURL, () => {});
   seen.clear(); Object.assign(B, {accounts: null, money: null, pnl: null, trades: null}); Object.assign(S, {rules: RULES, at: 0, err: null, sample: false, acct: '', firm: '', day: null, busy: false, news: null, newsDay: 0});
-  $('view').innerHTML = ''; $('accounts').innerHTML = ''; screen(false);
 }
 $('login').addEventListener('submit', async e => {
   e.preventDefault(); e.stopPropagation(); // not one of the sheet's forms
@@ -782,6 +820,7 @@ async function start() {
   if (!ins) { screen(true); draw() }
   load();
 }
+if (VIEW) document.querySelector('link[rel=manifest]')?.remove(); // so that a home screen icon opens this link, not the login
 start();
 navigator.serviceWorker?.register('sw.js').catch(() => {});
 }

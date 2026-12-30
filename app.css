@@ -11,6 +11,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 header{color:var(--ink);padding:calc(8px + env(safe-area-inset-top,0px)) 16px 8px;width:100%;max-width:720px;margin:auto;flex:none}
 .top{display:flex;align-items:center;gap:8px}
 h1{font-size:26px;font-weight:600;letter-spacing:-.01em;line-height:1.1;margin:0;flex:1}
+h1 small{display:block;font-size:13px;font-weight:600;letter-spacing:0;color:var(--accent);margin-top:3px}
 .sync{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;color:var(--mute)}
 .sync svg{width:20px;height:20px}
 .busy svg{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
