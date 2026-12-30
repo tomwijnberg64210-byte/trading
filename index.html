@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trading journal</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#292b2f">
+<meta name="robots" content="noindex">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Journal">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<form id="login" novalidate hidden>
+  <img src="icon-192.png" alt="">
+  <h2>Trading journal</h2>
+  <label for="l-email">Email<input id="l-email" type="email" autocomplete="username" autocapitalize="none"></label>
+  <label for="l-pass">Password<input id="l-pass" type="password" autocomplete="current-password"></label>
+  <p class="bad" id="l-bad" role="alert" hidden></p>
+  <button class="act" id="l-go">Log in</button>
+</form>
+<header id="top" hidden>
+  <div class="top"><h1 id="title">Dashboard</h1>
+    <button class="sync" id="refresh" aria-label="Refresh"><span id="when">Loading</span>
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg></button></div>
+  <div class="chips" id="accounts" aria-label="Account" hidden></div>
+</header>
+<main id="main" hidden><div class="in" id="view" aria-live="polite"></div></main>
+<nav id="nav" aria-label="Sections" hidden><div id="tabs"></div></nav>
+<dialog id="sheet" aria-label="Trade details"></dialog>
+<script src="supabase.js"></script>
+<script src="config.js"></script>
+<script src="cloud.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
