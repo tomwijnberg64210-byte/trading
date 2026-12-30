@@ -58,10 +58,11 @@ window.cloud = (() => {
       uid = data.user.id;
     },
     async signOut() { await sb.auth.signOut({scope: 'local'}).catch(() => {}); forget() },
-    // The last ten morning briefs, newest first. The app can only read them.
+    // The last briefs, newest first: one in the morning and one before the US open. The app can only read them.
     async news() {
-      const {data, error, status} = await sb.from('news').select('date,data,updated_at').order('date', {ascending: false}).limit(10);
+      const {data, error, status} = await sb.from('news').select('*').order('date', {ascending: false}).limit(12);
       if (error) fail({...error, status});
+      data.sort((a, b) => a.date === b.date ? (a.slot === 'afternoon' ? -1 : 1) : a.date < b.date ? 1 : -1);
       try { localStorage.setItem(NEWS, JSON.stringify(data)) } catch {}
       return data;
     },

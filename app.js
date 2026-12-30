@@ -56,6 +56,7 @@ function stats(ts, lim) {
 // ---- reading the journal
 const why = e => ({no_table: 'The database is not set up yet. Run setup.sql in Supabase, then try again.'}[e.code] || 'No connection to your journal right now.');
 async function load() {
+  if (tab() === 'news') loadPrices();
   if (S.busy) return;
   S.busy = true; head();
   try { await cloud.refresh(); S.at = Date.now(); S.err = null }
@@ -64,6 +65,25 @@ async function load() {
   loadNews();
 }
 // The morning brief is separate from the journal, so a problem with it never gets in the way of the rest.
+// Bitcoin and Ethereum now, from Coinbase, or from Kraken when Coinbase doesn't answer. Public prices: no key, and nothing about Tom is sent.
+let pricing = null;
+function loadPrices() {
+  return pricing ||= (async () => {
+    const get = async u => { const r = await fetch(u, {credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(6000)}); if (!r.ok) throw 0; return r.json() };
+    const num = v => { const n = Number(v); if (!(n > 0 && n < 1e9)) throw 0; return n };
+    const coinbase = async c => { const x = await get(`https://api.exchange.coinbase.com/products/${c}-USD/stats`), now = num(x.last); return {now, move: (now / num(x.open) - 1) * 100} };
+    const kraken = async () => { const {result: x} = await get('https://api.kraken.com/0/public/Ticker?pair=XBTUSD,ETHUSD'); return [x.XXBTZUSD, x.XETHZUSD].map(p => ({now: num(p.c[0])})) };
+    try { const [btc, eth] = await Promise.all([coinbase('BTC'), coinbase('ETH')]).catch(kraken); S.px = {btc, eth, at: Date.now()}; S.pxBad = false }
+    catch { S.pxBad = true }
+    pricing = null;
+    if (ins && tab() === 'news') redraw();
+  })();
+}
+function pricesView() {
+  const p = S.px, one = (name, x) => `<div><span class="mute">${name}</span><b>${x ? money(x.now) : '–'}</b>${Number.isFinite(x?.move) ? `<small class="${tone(Math.round(x.move * 10))}">${x.move >= .05 ? '+' : ''}${(Math.round(x.move * 10) / 10 || 0).toFixed(1)}% in 24 h</small>` : ''}</div>`;
+  const note = S.pxBad ? p ? `Can't update right now. Prices from ${clock(p.at)}.` : 'Live prices are not available right now.' : p ? `Updated at ${clock(p.at)}` : 'Getting the prices';
+  return `<section class="card px"><div class="duo">${one('Bitcoin', p?.btc)}${one('Ethereum', p?.eth)}</div><p class="mute">${note}</p></section>`;
+}
 async function loadNews() {
   try { S.news = await cloud.news(); S.newsBad = false } catch { S.newsBad = true; S.news ||= cloud.oldNews() }
   if (ins && tab() === 'news') redraw();
@@ -190,24 +210,25 @@ function firmMenu() {
   sheet({kind: 'menu'}, `<h2 style="font-size:20px;margin:0 0 8px">Which firm?</h2><div>${list.map(f => choice(`data-new="${esc(f)}"`, esc(f), '')).join('')}${choice('data-new=""', 'Another firm', '')}</div>${closeLink}`);
 }
 // The morning brief, written in French by a scheduled task and read here. Every text is escaped and only https links are shown.
-function newsView() {
+const newsView = () => pricesView() + briefView();
+function briefView() {
   const all = S.news ||= cloud.oldNews(), card = (t, body) => body ? `<section class="card"><h2 class="nh">${t}</h2>${body}</section>` : '', str = v => typeof v === 'string' ? v.trim() : '', list = v => Array.isArray(v) ? v.filter(Boolean) : [];
   const blank = (t, x) => `<section class="card empty"><h2>${t}</h2><p>${x}</p></section>`;
   if (!all?.length) return S.newsBad ? `<section class="card empty"><h2>Can't open the news</h2><p>Check your connection and try again.</p>${retry.replace('<button', '<button class="act"')}</section>` : all ? blank('No news yet', 'Your first brief arrives on the next weekday morning, around 7:00 Paris time.') : blank('Opening the news', '');
-  const i = S.newsDay = Math.min(Math.max(0, S.newsDay || 0), all.length - 1), {date, data: n, updated_at: at} = all[i], today = iso(new Date());
+  const i = S.newsDay = Math.min(Math.max(0, S.newsDay || 0), all.length - 1), {date, slot, data: n, updated_at: at} = all[i], pm = slot === 'afternoon', today = iso(new Date());
   const arrow = (step, name, path, off) => `<button data-news="${step}" aria-label="${name}"${off ? ' disabled' : ''}><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`;
   const item = (t, x) => `<div class="ni">${t ? `<strong>${esc(t)}</strong>` : ''}${x ? `<p>${esc(x)}</p>` : ''}</div>`, tone = str(n.mood?.tone).toLowerCase(), c = n.crypto || {};
   const macro = list(n.macro).map(m => `<div class="row"><b class="nt">${esc(str(m.time) || '–')}</b><div>${esc(str(m.name))}${str(m.expected) ? `<small>Attendu : ${esc(str(m.expected))}</small>` : ''}</div>${m.careful === true ? '<b class="tag">Prudence</b>' : ''}</div>`).join('');
   const links = list(n.sources).filter(s => /^https:\/\/[^\s"'<>]+$/.test(str(s.url))).map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(str(s.title) || new URL(s.url).hostname)}</a>`).join('');
   return `${S.newsBad ? `<div class="note"><p>No connection right now. Showing the last copy.</p>${retry}</div>` : ''}
-  <div class="nd">${arrow(1, 'Earlier brief', 'M15 5l-7 7 7 7', i === all.length - 1)}<div><h2>${date === today ? 'Today' : fmt(date, {weekday: 'long'})}</h2><span class="mute">${fmt(date, {day: 'numeric', month: 'long', year: 'numeric'})}, updated ${clock(at)}</span></div>${arrow(-1, 'Later brief', 'M9 5l7 7-7 7', !i)}</div>
+  <div class="nd">${arrow(1, 'Earlier brief', 'M15 5l-7 7 7 7', i === all.length - 1)}<div><h2>${date === today ? 'Today' : fmt(date, {weekday: 'long'})}, ${pm ? 'before the US open' : 'morning'}</h2><span class="mute">${fmt(date, {day: 'numeric', month: 'long', year: 'numeric'})}, written at ${clock(at)}</span></div>${arrow(-1, 'Later brief', 'M9 5l7 7-7 7', !i)}</div>
   ${!i && date < today && !weekend(today) ? `<p class="mute" style="margin:0;text-align:center">Today's brief arrives around 7:00 Paris time.</p>` : ''}
   <div class="nb" lang="fr"><section class="card"><div class="head"><h2>Ambiance générale</h2>${tone ? `<b class="mood ${tone === 'risk-on' ? 'pos' : tone === 'risk-off' ? 'neg' : ''}">${esc(tone[0].toUpperCase() + tone.slice(1))}</b>` : ''}</div><p>${esc(str(n.mood?.text))}</p></section>
   ${card('À surveiller', str(n.watch) && `<p>${esc(str(n.watch))}</p>`)}
   ${card('Annonces US du jour', macro || '<p class="mute">Aucune annonce à fort impact.</p>')}
   ${card('News marquantes', list(n.headlines).map(h => item(str(h.title), str(h.text))).join(''))}
   ${card('Résultats d’entreprises', list(n.earnings).map(h => item(str(h.name), str(h.text))).join(''))}
-  ${card('Crypto', (str(c.btc) || str(c.eth) ? `<div class="duo"><div><span class="mute">Bitcoin</span><b>${esc(str(c.btc) || '–')}</b></div><div><span class="mute">Ethereum</span><b>${esc(str(c.eth) || '–')}</b></div></div>` : '') + (str(c.text) ? `<p style="margin-top:8px">${esc(str(c.text))}</p>` : '') + list(c.news).map(x => item('', str(x))).join(''))}
+  ${card('Crypto', (str(c.btc) || str(c.eth) ? `<p class="mute" style="margin-bottom:6px">Prix à ${clock(at)}, au moment du brief</p><div class="duo"><div><span class="mute">Bitcoin</span><b>${esc(str(c.btc) || '–')}</b></div><div><span class="mute">Ethereum</span><b>${esc(str(c.eth) || '–')}</b></div></div>` : '') + (str(c.text) ? `<p style="margin-top:8px">${esc(str(c.text))}</p>` : '') + list(c.news).map(x => item('', str(x))).join(''))}
   ${links ? `<div class="src"><span class="mute">Sources</span>${links}</div>` : ''}</div>`;
 }
 // Dashboard card: this month's total, then one line per firm when all accounts are shown.
@@ -679,7 +700,7 @@ document.addEventListener('change', e => { if (e.target.id === 'f-date' && open?
 $('sheet').addEventListener('click', e => { if (e.target.matches('.shot img')) e.target.classList.toggle('big') });
 document.addEventListener('submit', e => { e.preventDefault(); if (!$('f-save').disabled) save() });
 $('sheet').addEventListener('close', () => { if (!$('sheet').open) open = null });
-addEventListener('hashchange', () => { draw(); $('main').scrollTop = 0 });
+addEventListener('hashchange', () => { if (ins && tab() === 'news') loadPrices(); draw(); $('main').scrollTop = 0 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ins && !editing() && Date.now() - S.at > 60000) load() });
 
 // ---- signing in

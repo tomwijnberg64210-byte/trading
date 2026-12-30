@@ -92,6 +92,7 @@ dialog h3{font-size:16px;margin:16px 0 4px}
 #login{margin:auto;width:100%;max-width:420px;padding:calc(24px + env(safe-area-inset-top,0px)) 24px 24px}#login img{width:72px;height:72px;border-radius:16px;display:block;margin-bottom:20px}#login .act{width:100%;margin-top:20px}#login h2{font-size:26px;margin-bottom:4px}
 .nd{display:flex;align-items:center;gap:8px;text-align:center}.nd>div{flex:1}.nd h2{margin:0;font-size:20px}.nd button{width:44px;height:44px;display:grid;place-items:center}.nd svg{width:20px;height:20px}.nd button:disabled{opacity:.25}
 .nb{display:grid;gap:12px}.nb p{margin:0;overflow-wrap:anywhere}.nb .nh{color:var(--accent);margin-bottom:8px}.nb .head h2{color:var(--accent)}.ni{padding:10px 0;border-top:1px solid var(--line)}.nh+.ni{border-top:0;padding-top:0}.ni:last-child{padding-bottom:0}.ni p{color:var(--mute);font-size:15px}.ni strong+p{margin-top:2px}
+.px small{display:block;font-size:14px}.px p{margin:8px 0 0}.px .duo b{font-size:24px}
 .nt{flex:none;width:48px}.src{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;padding:0 4px;font-size:14px}.src a{min-height:44px;display:inline-flex;align-items:center}
 /* The Title font is for words only: Tom finds its figures hard to read, so every amount stays in Text. */
 h1,.month1 h2,.when h2,#login h2{font-family:Title,Georgia,serif;font-weight:500;font-optical-sizing:none;font-variation-settings:"opsz" 11}h1{font-size:30px;color:var(--accent)}
