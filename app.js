@@ -69,7 +69,7 @@ function sample() {
   for (let i = P.length - 1; i >= 0; i--) {
     while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() - 1);
     out.unshift({row: i + 2, date: iso(d), time: ['15:52', '16:20', '17:05'][i % 3], end: ['16:04', '16:47', '17:31'][i % 3], points: Math.round(P[i] / (1 + i % 4) * 2) / 4, setup: ['Pullback', 'Breakout', 'Reversal'][i % 3], side: i % 4 ? 'Long' : 'Short',
-      pnl: P[i], risk: 150, micros: 1 + i % 4, plan: i % 6 ? 'Yes' : 'No', mood: ['Calm', 'Calm', 'Impatient', 'FOMO'][i % 4], account: i % 3 ? '50K #1' : 'Express 1', firm: i % 3 ? 'My Funded Futures' : 'Topstep',
+      pnl: P[i], risk: 150, micros: 1 + i % 4, plan: i % 6 ? 'Yes' : 'No', mood: ['Calm', 'Calm', 'Impatient', 'FOMO'][i % 4], account: i % 3 ? 'Cash 1' : 'Cash 2', firm: 'Apex',
       notes: i % 5 ? '' : 'Waited for the retest before entering.', check: i % 6 ? 'OK' : 'Not in plan', out: outcome(P[i], 15)});
     if (i % 3) d.setDate(d.getDate() - 1);
   }
@@ -80,7 +80,7 @@ function sample() {
 // Entered here and kept in Supabase, one row per account and per entry. Never mixed into P&L.
 // P&L is what one account made on one day. It alone feeds the calendar, the dashboard and every P&L total.
 // Trades are a separate log: a copied trade is entered once, and it never counts in the P&L.
-const FIRMS = ['My Funded Futures', 'Topstep', 'Apex'];
+const FIRMS = ['My Funded Futures', 'Topstep', 'Apex']; // offered only until the first account is added, then just the firms in use and Another firm
 const COPIES = ['My Funded Futures', 'Topstep']; // firms whose accounts Tom copy trades together, only within the firm
 const STATUS = ['Evaluation', 'Funded', 'Closed'];
 const WHAT = {spent: ['Evaluation', 'Activation', 'Reset', 'Monthly fee', 'Total so far', 'Other'], out: ['Payout', 'Refund', 'Total so far', 'Other']};
@@ -177,7 +177,7 @@ function addMenu() {
   sheet({kind: 'menu'}, `<h2 style="font-size:20px;margin:0 0 8px">Add${f ? ' to ' + esc(f) : ''}</h2><div>${choice(`data-a="pnl" data-firm-only="${esc(f)}"`, 'P&amp;L', 'What each account made on a day')}${choice('data-add="spent"', 'Cost', 'Evaluation, activation, reset or fee')}${choice('data-add="out"', 'Payout', 'Money taken out')}${choice(f ? `data-new="${esc(f)}"` : 'data-a="firms"', 'Account', f ? '' : 'At a firm you use, or a new one')}</div>${closeLink}`);
 }
 function firmMenu() {
-  const list = [...new Set([...myFirms(), ...FIRMS])];
+  const list = myFirms().length ? myFirms() : FIRMS;
   sheet({kind: 'menu'}, `<h2 style="font-size:20px;margin:0 0 8px">Which firm?</h2><div>${list.map(f => choice(`data-new="${esc(f)}"`, esc(f), '')).join('')}${choice('data-new=""', 'Another firm', '')}</div>${closeLink}`);
 }
 // Dashboard card: this month's total, then one line per firm when all accounts are shown.
@@ -538,11 +538,11 @@ function head() {
 function draw() {
   shown = []; head();
   const cur = tab(), plain = cur === 'accounts' || cur === 'trades', ts0 = plain || !S.sample && !B.pnl ? [] : all(), own = plain || S.sample ? [] : (B.accounts || []).filter(a => a.status !== 'Closed'); // open accounts can be picked before they have any P&L
-  const accts = [...new Set([...ts0.map(t => t.account), ...own.map(fullLabel)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'en', {numeric: true}));
-  const keys = [...[...new Set([...ts0, ...own].map(t => t.firm).filter(Boolean))].sort().map(f => 'firm:' + f), ...accts.map(a => 'acct:' + a)];
-  if (!plain && B.accounts && S.acct && !keys.includes(S.acct)) S.acct = '';
-  $('accounts').hidden = accts.length < 2;
-  $('accounts').innerHTML = accts.length < 2 ? '' : ['', ...keys].map(a => `<button data-acct="${esc(a)}" aria-pressed="${a === S.acct}">${esc(a.slice(5) || 'All accounts')}</button>`).join('');
+  // One button per firm Tom has accounts at. What each account made is in the day itself and on the account's page.
+  const firms0 = [...new Set([...ts0, ...own].map(t => t.firm).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  if (!plain && B.accounts && S.acct && !firms0.includes(S.acct.slice(5))) S.acct = '';
+  $('accounts').hidden = !firms0.length;
+  $('accounts').innerHTML = firms0.length ? ['', ...firms0].map(f => `<button data-acct="${esc(f && 'firm:' + f)}" aria-pressed="${f === S.acct.slice(5)}">${esc(f || 'All accounts')}</button>`).join('') : '';
   $('tabs').innerHTML = Object.entries(TABS).map(([k, [n, p]]) => `<button data-tab="${k}" ${k === cur ? 'aria-current="page"' : ''}><svg class="i" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${n}</button>`).join('');
   if (cur === 'accounts') {
     const firms = myFirms(); if (!firms.includes(S.firm)) S.firm = '';
@@ -550,7 +550,7 @@ function draw() {
     $('accounts').innerHTML = firms.length < 2 ? '' : ['', ...firms].map(f => `<button data-firm="${esc(f)}" aria-pressed="${f === S.firm}">${esc(f || 'All')}</button>`).join('');
     last = null; $('view').innerHTML = accountsView(); return
   }
-  const ts = S.acct ? ts0.filter(t => S.acct === 'firm:' + t.firm || S.acct === 'acct:' + t.account) : ts0;
+  const ts = S.acct ? ts0.filter(t => S.acct === 'firm:' + t.firm) : ts0;
   let h = '';
   if (S.sample) h += '<div class="note"><p>These are made-up numbers.</p><button data-a="real">Remove them</button></div>';
   else if (!B.pnl) { $('view').innerHTML = waiting(); last = null; return }
