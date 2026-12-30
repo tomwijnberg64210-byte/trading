@@ -10,7 +10,7 @@ const TABS = {
 // Limits used until Tom changes them under Rules and settings. A trade within `limit` of zero is Stop Flat.
 const RULES = {early: '15:45', risk: 250, stop: 600, size: 5, limit: 15};
 const S = {rules: RULES, at: 0, err: null, busy: false, sample: false,
-  acct: '', log: true, by: 'setup', filter: '', month: null, day: null, period: null, // period: the month on the Accounts tab, '' for all time, null for this month
+  acct: '', firm: '', log: true, by: 'setup', filter: '', month: null, day: null, period: null, // period: the month on the Accounts tab, '' for all time, null for this month
    max: 60};
 
 // ---- formats and dates (local, never UTC)
@@ -137,7 +137,6 @@ const thisMonth = () => iso(new Date()).slice(0, 7);
 const monthName = m => day(m + '-01').toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
 const LUMP = 'Total so far'; // typed when an account is added: covers an unknown stretch of time, so it belongs to no month
 const inMonth = (m, x) => !m || x.date.startsWith(m) && x.what !== LUMP;
-const figures = (pnl, t, all) => `<div class="tri"><div><span class="mute">${all || 'PNL'}</span><b class="${tone(pnl)}">${money(pnl, 1)}</b></div><div><span class="mute">Spent</span><b>${money(t.spent, 1)}</b></div><div><span class="mute">Payouts</span><b>${money(t.out, 1)}</b></div></div>`;
 const retry = '<button data-a="retry">Try again</button>';
 const warning = () => S.err ? `<div class="note"><p>${esc(why(S.err))} Showing the last copy.</p>${retry}</div>` : '';
 const waiting = () => S.err ? `<section class="card empty"><h2>Can't open your journal</h2><p>${esc(why(S.err))}</p>${retry.replace('<button', '<button class="act"')}</section>`
@@ -149,30 +148,37 @@ function rulesForm() {
     <div class="duo">${n('f-risk', 'Max risk per trade ($)', 'risk')}${n('f-stop', 'Daily stop ($)', 'stop')}${n('f-size', 'Max size (micros)', 'size')}${n('f-limit', 'Stop Flat within ($)', 'limit')}</div>${formEnd(true)}
     <button class="link neg" data-a="logout">Log out</button>`);
 }
+// One plain row per account, with the totals of the chosen firm and month above. Everything is added with the + button.
+const myFirms = () => [...new Set((B.accounts || []).map(a => a.firm))].sort((a, b) => a.localeCompare(b));
 function accountsView() {
   if (!B.pnl) return waiting();
-  const m = S.period ?? thisMonth(), known = new Set(B.accounts.map(a => a.id)), book = B.money.filter(x => known.has(x.account));
-  const cash = book.filter(x => inMonth(m, x)), ts = real().filter(t => !m || t.date.startsWith(m)), t = totals(cash), pnl = pnlOf(ts), lump = m ? totals(book.filter(x => x.what === LUMP)) : null;
-  const firms = [...FIRMS, ...[...new Set(B.accounts.map(a => a.firm))].filter(f => !FIRMS.includes(f)).sort()], loose = ts.filter(x => !x.of);
+  if (!B.accounts.length) return `${warning()}<section class="card empty"><h2>No accounts yet</h2><p>Add your first account to track its P&amp;L, costs and payouts.</p><button class="act" data-a="firms">Add account</button></section>
+    <button class="link" style="text-align:center" data-a="rules">Rules and settings</button>`;
+  const m = S.period ?? thisMonth(), f = S.firm, list = B.accounts.filter(a => !f || a.firm === f).sort((a, b) => (a.status === 'Closed') - (b.status === 'Closed') || a.firm.localeCompare(b.firm) || byName(a, b));
+  const ids = new Set(list.map(a => a.id)), book = B.money.filter(x => ids.has(x.account)), cash = book.filter(x => inMonth(m, x)), t = totals(cash);
+  const ts = real().filter(x => (!m || x.date.startsWith(m)) && (!f || ids.has(x.of))), loose = ts.filter(x => !x.of), pnl = pnlOf(ts), lump = m ? totals(book.filter(x => x.what === LUMP)) : null;
+  const active = list.filter(a => a.status !== 'Closed').length;
   return `${warning()}
-  <div class="seg"><button data-period="month" aria-pressed="${!!m}">By month</button><button data-period="all" aria-pressed="${!m}">All time</button></div>
-  <section class="card">${m ? `<div class="month"><button data-pm="-1" aria-label="Previous month">‹</button><h2>${monthName(m)}</h2><button data-pm="1" aria-label="Next month">›</button></div>` : ''}
-    <div class="mute">Trading PNL</div><div class="hero ${tone(pnl)}" style="margin-bottom:12px">${money(pnl, 1)}</div>
+  <section class="total"><div class="when">${m ? `<button data-pm="-1" aria-label="Previous month">‹</button><h2>${monthName(m)}</h2><button data-pm="1" aria-label="Next month">›</button>` : '<h2 class="all">All time</h2>'}<button class="link" data-period="${m ? 'all' : 'month'}">${m ? 'All time' : 'By month'}</button></div>
+    <div class="mute">P&amp;L</div><div class="hero ${tone(pnl)}">${money(pnl, 1)}</div>
     <div class="tri"><div><span class="mute">Spent</span><b>${money(t.spent, 1)}</b></div><div><span class="mute">Payouts</span><b>${money(t.out, 1)}</b></div><div><span class="mute">In pocket</span><b class="${tone(t.net)}">${money(t.net, 1)}</b></div></div>
-    <p class="mute" style="margin:10px 0 0">In pocket is payouts minus what you spent.${lump && lump.spent + lump.out ? ` Your "Total so far" amounts (${[lump.spent && money(lump.spent, 1) + ' spent', lump.out && money(lump.out, 1) + ' payouts'].filter(Boolean).join(', ')}) have no month, so they only count in All time.` : ''}</p></section>
-  ${B.accounts.length ? '<button class="act" style="margin:0" data-a="pnl">Add P&amp;L</button><div class="duo"><button class="act alt" data-add="spent">Add cost</button><button class="act alt" data-add="out">Add payout</button></div>' : ''}
-  ${firms.map(f => { const list = B.accounts.filter(a => a.firm === f).sort(byName), n = list.filter(a => a.status !== 'Closed').length;
-    const fc = totals(cash.filter(x => list.some(a => a.id === x.account))), ft = ts.filter(x => x.firm === f);
-    const kinds = STATUS.map(k => [k, list.filter(a => a.status === k).map(a => a.id)]).filter(k => k[1].length);
-    return `<section class="card firm"><div class="head"><h2>${esc(f)}</h2>${list.length ? `<span>In pocket <b class="${tone(fc.net)}">${money(fc.net, 1)}</b></span>` : ''}</div>
-    ${list.length ? figures(pnlOf(ft), fc) : ''}
-    <p class="mute" style="margin:0 0 6px">${[list.length ? '' : 'No accounts yet', kinds.length > 1 ? 'PNL: ' + kinds.map(([k, ids]) => k.toLowerCase() + ' ' + money(pnlOf(ft.filter(x => ids.includes(x.of))), 1)).join(', ') : '',
-      COPIES.includes(f) ? n > 1 ? `Copy group: ${n} accounts traded together` : 'Copy group: only with other accounts here' : ''].filter(Boolean).join('<br>')}</p>
-    ${list.map(a => { const x = totals(cash.filter(c => c.account === a.id)), p = pnlOf(ts.filter(c => c.of === a.id)); return `<button class="row${a.status === 'Closed' ? ' closed' : ''}" data-account="${esc(a.id)}"><div>${esc(a.label)}<small>${a.status} · spent ${money(x.spent, 1)}, payouts ${money(x.out, 1)}</small></div><b class="${tone(p)}">${money(p, 1)}<small class="mute">PNL</small></b></button>` }).join('')}
-    <button class="link" data-new="${esc(f)}">Add account</button></section>` }).join('')}
-  ${loose.length ? `<section class="card"><div class="head" style="margin:0"><h2>Deleted accounts</h2><b class="${tone(pnlOf(loose))}">${money(pnlOf(loose), 1)}</b></div><p class="mute" style="margin:0">P&amp;L from accounts that are gone. It still counts in your totals.</p></section>` : ''}
-  <button class="act alt" style="margin:0" data-new="">Add another firm</button>
-  <button class="link" style="text-align:center" data-a="rules">Rules and settings</button>`;
+    ${lump && lump.spent + lump.out ? `<p class="mute">Not counted here: ${[lump.spent && money(lump.spent, 1) + ' spent', lump.out && money(lump.out, 1) + ' in payouts'].filter(Boolean).join(' and ')} entered as "Total so far". See All time.</p>` : ''}</section>
+  <section class="card list">${list.map(a => { const x = totals(cash.filter(c => c.account === a.id)), n = pnlOf(ts.filter(c => c.of === a.id));
+    return `<button class="row${a.status === 'Closed' ? ' closed' : ''}" data-account="${esc(a.id)}"><div><strong>${esc(a.label)}</strong><small>${esc(f ? a.status : a.firm + ' · ' + a.status)}</small></div><b class="${tone(n)}">${money(n, 1)}<small class="mute">Spent ${money(x.spent, 1)} · Paid out ${money(x.out, 1)}</small></b></button>` }).join('')}
+    ${loose.length ? `<div class="row"><div><strong>Deleted accounts</strong><small>Still counted in your totals</small></div><b class="${tone(pnlOf(loose))}">${money(pnlOf(loose), 1)}</b></div>` : ''}</section>
+  ${COPIES.includes(f) && active > 1 ? `<p class="mute" style="margin:0;text-align:center">Copy group: ${active} accounts traded together</p>` : ''}
+  <button class="link" style="text-align:center" data-a="rules">Rules and settings</button>
+  <button class="plus" data-a="add" aria-label="Add"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
+}
+const choice = (attr, name, hint) => `<button class="row" ${attr}><div><strong>${name}</strong>${hint ? `<small>${hint}</small>` : ''}</div></button>`;
+const closeLink = '<button class="link" style="width:100%;text-align:center;margin-top:8px" data-a="close">Close</button>';
+function addMenu() {
+  const f = S.firm;
+  sheet({kind: 'menu'}, `<h2 style="font-size:20px;margin:0 0 8px">Add${f ? ' to ' + esc(f) : ''}</h2><div>${choice(`data-a="pnl" data-firm-only="${esc(f)}"`, 'P&amp;L', 'What each account made on a day')}${choice('data-add="spent"', 'Cost', 'Evaluation, activation, reset or fee')}${choice('data-add="out"', 'Payout', 'Money taken out')}${choice(f ? `data-new="${esc(f)}"` : 'data-a="firms"', 'Account', f ? '' : 'At a firm you use, or a new one')}</div>${closeLink}`);
+}
+function firmMenu() {
+  const list = [...new Set([...myFirms(), ...FIRMS])];
+  sheet({kind: 'menu'}, `<h2 style="font-size:20px;margin:0 0 8px">Which firm?</h2><div>${list.map(f => choice(`data-new="${esc(f)}"`, esc(f), '')).join('')}${choice('data-new=""', 'Another firm', '')}</div>${closeLink}`);
 }
 // Dashboard card: this month's total, then one line per firm when all accounts are shown.
 function firmCard(ts) {
@@ -228,7 +234,7 @@ function moneyForm(o) {
 const pnlId = (account, date) => account + '-' + date;
 function pnlForm(o) {
   const has = a => B.pnl.some(x => x.of === a.id && x.date === (o.date || iso(new Date())));
-  const list = B.accounts.filter(a => o.account ? a.id === o.account : a.status !== 'Closed' || o.date && has(a)).sort((a, b) => a.firm.localeCompare(b.firm) || byName(a, b));
+  const list = B.accounts.filter(a => o.account ? a.id === o.account : (!o.firm || a.firm === o.firm) && (a.status !== 'Closed' || o.date && has(a))).sort((a, b) => a.firm.localeCompare(b.firm) || byName(a, b));
   sheet({...o, kind: 'editPnl', lines: list.map(a => a.id)}, `<form novalidate><h2>Add P&amp;L</h2><p class="mute" style="margin:0">${list.length ? 'What each account made that day. Tap + to change it to a loss. Leave an account empty to skip it.' : 'Add an account first, under Accounts.'}</p>
     <label for="f-date">Date<input id="f-date" type="date" value="${esc(o.date || iso(new Date()))}"></label>
     ${list.map((a, i) => `<div class="line"><label for="p-${i}">${esc(a.label)}<small>${esc(a.firm)}</small><small id="p-${i}-now"></small></label><button type="button" class="sign" id="s-${i}" data-sign="1"></button><input id="p-${i}" data-line="${i}" inputmode="decimal" autocomplete="off" placeholder="0.00"></div>`).join('')}${formEnd(true)}`);
@@ -536,8 +542,12 @@ function draw() {
   $('accounts').hidden = accts.length < 2;
   $('accounts').innerHTML = accts.length < 2 ? '' : ['', ...keys].map(a => `<button data-acct="${esc(a)}" aria-pressed="${a === S.acct}">${esc(a.slice(5) || 'All accounts')}</button>`).join('');
   $('tabs').innerHTML = Object.entries(TABS).map(([k, [n, p]]) => `<button data-tab="${k}" ${k === cur ? 'aria-current="page"' : ''}><svg class="i" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${n}</button>`).join('');
-  
-  if (cur === 'accounts') { last = null; $('view').innerHTML = accountsView(); return }
+  if (cur === 'accounts') {
+    const firms = myFirms(); if (!firms.includes(S.firm)) S.firm = '';
+    $('accounts').hidden = firms.length < 2;
+    $('accounts').innerHTML = firms.length < 2 ? '' : ['', ...firms].map(f => `<button data-firm="${esc(f)}" aria-pressed="${f === S.firm}">${esc(f || 'All')}</button>`).join('');
+    last = null; $('view').innerHTML = accountsView(); return
+  }
   const ts = S.acct ? ts0.filter(t => S.acct === 'firm:' + t.firm || S.acct === 'acct:' + t.account) : ts0;
   let h = '';
   if (S.sample) h += '<div class="note"><p>These are made-up numbers.</p><button data-a="real">Remove them</button></div>';
@@ -572,7 +582,9 @@ document.addEventListener('click', e => {
   if (b.id === 'refresh' || d.a === 'retry') return S.sample ? (S.sample = false, draw(), load()) : load();
   if (d.a === 'close') return $('sheet').close();
   if (d.a === 'trade') { S.sample = false; draw(); return tradeForm({id: fresh(), isNew: true}) }
-  if (d.a === 'pnl') { S.sample = false; draw(); return pnlForm({account: d.for || '', back: d.for || '', date: d.date || ''}) }
+  if (d.a === 'pnl') { S.sample = false; draw(); return pnlForm({account: d.for || '', back: d.for || '', date: d.date || '', firm: d.firmOnly || ''}) }
+  if (d.a === 'add') return addMenu();
+  if (d.a === 'firms') return firmMenu();
   if (d.sign) { const i = b.id.slice(2); setSign(i, -d.sign); $('p-' + i).dataset.typed = 1; return }
   if (d.log) { S.log = d.log === 'log'; return redraw() }
   if (d.a === 'noshot') { shot = null; return drawShot() }
@@ -590,6 +602,7 @@ document.addEventListener('click', e => {
   if (d.t) return detail(shown[d.t]);
   if (d.tab) { if (d.tab === tab()) $('main').scrollTo({top: 0}); else location.hash = d.tab; return }
   if ('acct' in d) { S.acct = d.acct; S.day = null }
+  else if ('firm' in d) S.firm = d.firm;
   else if (d.period) S.period = d.period === 'all' ? '' : null;
   else if (d.pm) { const m = day((S.period || thisMonth()) + '-01'); m.setMonth(m.getMonth() + +d.pm); S.period = iso(m).slice(0, 7) }
   else if (d.by) S.by = d.by;
@@ -616,7 +629,7 @@ const screen = on => { ins = on; $('login').hidden = on; for (const id of ['top'
 function signedOut() {
   if ($('sheet').open) $('sheet').close();
   for (const p of seen.values()) p.then(URL.revokeObjectURL, () => {});
-  seen.clear(); Object.assign(B, {accounts: null, money: null, pnl: null, trades: null}); Object.assign(S, {rules: RULES, at: 0, err: null, sample: false, acct: '', day: null, busy: false});
+  seen.clear(); Object.assign(B, {accounts: null, money: null, pnl: null, trades: null}); Object.assign(S, {rules: RULES, at: 0, err: null, sample: false, acct: '', firm: '', day: null, busy: false});
   $('view').innerHTML = ''; $('accounts').innerHTML = ''; screen(false);
 }
 $('login').addEventListener('submit', async e => {

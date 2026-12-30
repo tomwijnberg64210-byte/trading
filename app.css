@@ -74,6 +74,10 @@ dialog .act{width:100%}
 .act.alt{background:var(--raise);color:var(--ink)}.act:disabled{opacity:.6}
 .link{min-height:44px;color:var(--accent);font-weight:600;text-align:left}.link.neg{color:var(--loss)}
 .firm .head{margin-bottom:0}.firm .head+p{margin:0 0 6px}.firm .link{margin-bottom:-10px}
+.total{padding:0 4px}.total .when{display:flex;align-items:center;margin:0 0 4px}.when h2{font-size:18px;margin:0 4px;font-weight:600}.when button:not(.link){width:44px;height:44px;font-size:26px;line-height:1}.when button:first-child:not(.link){margin-left:-14px}.when .all{margin-left:0}.when .link{margin-left:auto;font-size:15px}
+.total .tri{margin-top:14px}.total p{margin:12px 0 0}
+.list{padding:4px 16px}.list .row{min-height:72px}.row strong{font-weight:600}.list .row>b{font-size:18px}.list b small{font-size:13px;white-space:nowrap}
+.plus{position:fixed;right:max(16px,calc(50% - 344px));bottom:calc(76px + env(safe-area-inset-bottom,0px));width:60px;height:60px;border-radius:50%;background:var(--accent);color:var(--onaccent);display:grid;place-items:center;box-shadow:0 6px 18px #0007}.plus svg{width:28px;height:28px}.in:has(.plus){padding-bottom:92px}
 .closed{opacity:.65}
 form h2{font-size:20px;margin:0 0 12px}form label{display:block;font-size:14px;color:var(--mute);margin-top:12px}
 form input,form select{display:block;width:100%;min-height:48px;margin-top:4px;padding:0 12px;font:inherit;font-size:16px;color:var(--ink);background:var(--cell);border:1px solid var(--edge);border-radius:10px;-webkit-appearance:none;appearance:none}
