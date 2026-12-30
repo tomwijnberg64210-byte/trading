@@ -177,7 +177,14 @@ function rulesForm() {
     <div class="duo">${n('f-risk', 'Max risk per trade ($)', 'risk')}${n('f-stop', 'Daily stop ($)', 'stop')}${n('f-size', 'Max size (micros)', 'size')}${n('f-limit', 'Stop Flat within ($)', 'limit')}</div>${formEnd(true)}
     <button class="link neg" data-a="logout">Log out</button>`);
 }
-// One plain row per account, with the totals of the chosen firm and month above. Everything is added with the + button.
+// How an account's P&L added up, day by day, as a small line that starts from zero.
+function curve(ts) {
+  const by = {}; for (const t of ts) if (t.date) by[t.date] = (by[t.date] || 0) + t.pnl;
+  let sofar = 0; const l = [0, ...Object.keys(by).sort().map(k => sofar += by[k])]; if (l.length < 2) return '';
+  const lo = Math.min(...l), hi = Math.max(...l), y = v => (27 - (v - lo) / (hi - lo || 1) * 24).toFixed(1), x = i => (1 + i / (l.length - 1) * 88).toFixed(1), line = l.map((v, i) => x(i) + ' ' + y(v)).join('L');
+  return `<svg class="spark" viewBox="0 0 90 30" aria-hidden="true"><path d="M1 ${y(0)}L${line}L89 ${y(0)}Z" fill="currentColor" fill-opacity=".16"/><path d="M${line}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+}
+// One card per account, green when it is up and red when it is down, with the totals of the chosen firm and month above. Everything is added with the + button.
 const myFirms = () => [...new Set((B.accounts || []).map(a => a.firm))].sort((a, b) => a.localeCompare(b));
 function accountsView() {
   if (!B.pnl) return waiting();
@@ -187,14 +194,17 @@ function accountsView() {
   const ids = new Set(list.map(a => a.id)), book = B.money.filter(x => ids.has(x.account)), cash = book.filter(x => inMonth(m, x)), t = totals(cash);
   const ts = real().filter(x => (!m || x.date.startsWith(m)) && (!f || ids.has(x.of))), loose = ts.filter(x => !x.of), pnl = pnlOf(ts), lump = m ? totals(book.filter(x => x.what === LUMP)) : null;
   const active = list.filter(a => a.status !== 'Closed').length;
+  const since = totals(book), dash0 = v => v ? money(v, 1) : '<i>–</i>';
+  const arrow = (step, name, path) => `<button data-pm="${step}" aria-label="${name}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`;
   return `${warning()}
-  <section class="total"><div class="when">${m ? `<button data-pm="-1" aria-label="Previous month">‹</button><h2>${monthName(m)}</h2><button data-pm="1" aria-label="Next month">›</button>` : '<h2 class="all">All time</h2>'}<button class="link" data-period="${m ? 'all' : 'month'}">${m ? 'All time' : 'By month'}</button></div>
+  <section class="card total"><div class="bar">${m ? `${arrow(-1, 'Previous month', 'M15 5l-7 7 7 7')}<h2>${monthName(m).replace(/ (\d+)$/, ' <span>$1</span>')}</h2>${arrow(1, 'Next month', 'M9 5l7 7-7 7')}` : '<h2 class="all">All time</h2>'}<button class="link" data-period="${m ? 'all' : 'month'}">${m ? 'All time' : 'By month'}</button></div>
     <div class="mute">P&amp;L</div><div class="hero ${tone(pnl)}">${money(pnl, 1)}</div>
     <div class="tri"><div><span class="mute">Spent</span><b>${money(t.spent, 1)}</b></div><div><span class="mute">Payouts</span><b>${money(t.out, 1)}</b></div><div><span class="mute">In pocket</span><b class="${tone(t.net)}">${money(t.net, 1)}</b></div></div>
-    ${lump && lump.spent + lump.out ? `<p class="mute">Not counted here: ${[lump.spent && money(lump.spent, 1) + ' spent', lump.out && money(lump.out, 1) + ' in payouts'].filter(Boolean).join(' and ')} entered as "Total so far". See All time.</p>` : ''}</section>
-  <section class="card list">${list.map(a => { const x = totals(cash.filter(c => c.account === a.id)), n = pnlOf(ts.filter(c => c.of === a.id));
-    return `<button class="row${a.status === 'Closed' ? ' closed' : ''}" data-account="${esc(a.id)}"><div><strong>${esc(a.label)}</strong><small>${esc(f ? a.status : a.firm + ' · ' + a.status)}</small></div><b class="${tone(n)}">${money(n, 1)}<small class="mute">Spent ${money(x.spent, 1)} · Paid out ${money(x.out, 1)}</small></b></button>` }).join('')}
-    ${loose.length ? `<div class="row"><div><strong>Deleted accounts</strong><small>Still counted in your totals</small></div><b class="${tone(pnlOf(loose))}">${money(pnlOf(loose), 1)}</b></div>` : ''}</section>
+    ${lump && lump.spent + lump.out ? `<button class="since" data-period="all"><span>Since the start</span><span>Spent <em>${money(since.spent, 1)}</em></span><span>In pocket <em class="${tone(since.net)}">${money(since.net, 1)}</em></span></button>` : ''}</section>
+  <div class="list">${list.map(a => { const x = totals(cash.filter(c => c.account === a.id)), mine = ts.filter(c => c.of === a.id), n = pnlOf(mine);
+    return `<button class="card acc${n > 0 ? ' up' : n < 0 ? ' down' : ''}${a.status === 'Closed' ? ' closed' : ''}" data-account="${esc(a.id)}"><div class="l1"><div><strong>${esc(a.label)}</strong><small>${esc(f ? a.status : a.firm + ' · ' + a.status)}</small></div>${curve(mine)}<b class="${tone(n)}">${money(n, 1)}</b></div>
+      <div class="l2"><span>Spent<em>${dash0(x.spent)}</em></span><span>Payouts<em>${dash0(x.out)}</em></span><span>In pocket<em class="${tone(x.net)}">${x.spent || x.out ? money(x.net, 1) : dash0(0)}</em></span></div></button>` }).join('')}
+    ${loose.length ? `<div class="card acc"><div class="l1"><div><strong>Deleted accounts</strong><small>Still counted in your totals</small></div><b class="${tone(pnlOf(loose))}">${money(pnlOf(loose), 1)}</b></div></div>` : ''}</div>
   ${COPIES.includes(f) && active > 1 ? `<p class="mute" style="margin:0;text-align:center">Copy group: ${active} accounts traded together</p>` : ''}
   <button class="link" style="text-align:center" data-a="rules">Rules and settings</button>
   <button class="plus" data-a="add" aria-label="Add"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;

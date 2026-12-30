@@ -71,9 +71,14 @@ dialog .act{width:100%}
 .act.alt{background:var(--raise);color:var(--ink)}.act:disabled{opacity:.6}
 .link{min-height:44px;color:var(--accent);font-weight:600;text-align:left}.link.neg{color:var(--loss)}
 .firm .head{margin-bottom:0}.firm .head+p{margin:0 0 6px}.firm .link{margin-bottom:-10px}
-.total{padding:0 4px}.total .when{display:flex;align-items:center;margin:0 0 4px}.when h2{font-size:18px;margin:0 4px;font-weight:600}.when button:not(.link){width:44px;height:44px;font-size:26px;line-height:1}.when button:first-child:not(.link){margin-left:-14px}.when .all{margin-left:0}.when .link{margin-left:auto;font-size:15px}
-.total .tri{margin-top:14px}.total p{margin:12px 0 0}
-.list{padding:4px 16px}.list .row{min-height:72px}.row strong{font-weight:600}.list .row>b{font-size:18px}.list b small{font-size:13px;white-space:nowrap}
+.total .bar{display:flex;align-items:center;margin:-8px 0 2px -12px}.total h2{font-size:19px;white-space:nowrap}.total h2.all{margin-left:12px}.total h2 span{color:var(--mute)}.total .bar button:not(.link){width:40px;height:44px;display:grid;place-items:center;flex:none}.total .bar svg{width:18px;height:18px}.total .link{margin-left:auto;font-size:15px}
+.total .tri{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.since{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;margin:12px 0 -4px;padding:0 12px;border-radius:12px;background:var(--cell);color:var(--mute);font-size:13px;white-space:nowrap}.since em,.acc em{font-style:normal;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}em.pos{color:var(--win)!important}em.neg{color:var(--loss)!important}
+.list{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}.row strong{font-weight:600}
+.acc{display:block;width:100%;text-align:left;padding:14px 16px 12px 20px;position:relative;overflow:hidden}.acc:before{content:"";position:absolute;inset:0 auto 0 0;width:5px;background:#6b6250}.acc.up:before{background:var(--winm)}.acc.down:before{background:var(--lossm)}.acc.up{background:linear-gradient(90deg,#1b4c3c88,var(--card) 55%)}.acc.down{background:linear-gradient(90deg,#5e2b2c88,var(--card) 55%)}
+.acc .l1{display:flex;align-items:center;gap:12px}.acc .l1>div{flex:1;overflow-wrap:anywhere}.acc strong{display:block;font-size:17px;font-weight:600;line-height:1.3}.acc small{font-size:13px;color:var(--mute)}.acc b{font-size:23px;font-weight:600;letter-spacing:-.02em;color:var(--mute)}.acc b.pos{color:var(--win)}.acc b.neg{color:var(--loss)}.acc i{font-style:normal;color:var(--mute)}
+.spark{width:76px;height:28px;flex:none;color:var(--flat)}.up .spark{color:var(--winm)}.down .spark{color:var(--lossm)}
+.acc .l2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)}.acc .l2 em{display:block;font-size:15px}
 .plus{position:fixed;right:max(16px,calc(50% - 344px));bottom:calc(76px + max(0px,env(safe-area-inset-bottom,0px) - 12px));width:60px;height:60px;border-radius:50%;background:var(--accent);color:var(--onaccent);display:grid;place-items:center;box-shadow:0 6px 18px #0007}.plus svg{width:28px;height:28px}.in:has(.plus){padding-bottom:92px}
 .closed{opacity:.65}
 form h2{font-size:20px;margin:0 0 12px}form label{display:block;font-size:14px;color:var(--mute);margin-top:12px}
@@ -95,12 +100,12 @@ dialog h3{font-size:16px;margin:16px 0 4px}
 .px small{display:block;font-size:14px}.px p{margin:8px 0 0}.px .duo b{font-size:24px}
 .nt{flex:none;width:48px}.src{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;padding:0 4px;font-size:14px}.src a{min-height:44px;display:inline-flex;align-items:center}
 /* The Title font is for words only: Tom finds its figures hard to read, so every amount stays in Text. */
-h1,.month1 h2,.when h2,#login h2{font-family:Title,Georgia,serif;font-weight:500;font-optical-sizing:none;font-variation-settings:"opsz" 11}h1{font-size:30px;color:var(--accent)}
+h1,.month1 h2,.total h2,#login h2{font-family:Title,Georgia,serif;font-weight:500;font-optical-sizing:none;font-variation-settings:"opsz" 11}h1{font-size:30px;color:var(--accent)}
 .card{border-radius:18px;border-color:#4a4231}.act{border-radius:26px}
 .ph{fill:currentColor;width:22px;height:22px;flex:none}nav .ph{width:27px;height:27px}.act:has(.ph){display:flex;align-items:center;justify-content:center;gap:8px}
 #intro{position:fixed;inset:0;z-index:9;background:var(--page);display:grid;place-items:center;transition:opacity .25s}#intro canvas{width:180px;height:180px}#intro.out{opacity:0;pointer-events:none}
 /* The waves stay faint under the figures and stronger to the right of them. */
 .sea{position:relative;overflow:hidden}.sea>*{position:relative}.sea>#waves{position:absolute;top:0;left:0;width:100%;height:132px;pointer-events:none;opacity:.6;-webkit-mask-image:linear-gradient(90deg,#0002,#0003 45%,#000 90%);mask-image:linear-gradient(90deg,#0002,#0003 45%,#000 90%)}
 #days3d{display:block;width:100%;height:250px;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none}#days3d.low{height:160px}
-@media(max-width:359px){nav button{font-size:11px}.month1 h2{font-size:16px}.month1 .bar b{font-size:20px}.cal b{font-size:13px}.tri b{font-size:16px}.cal small{font-size:11px;letter-spacing:-.02em}}
+@media(max-width:359px){.total h2{font-size:16px}.total .bar button:not(.link){width:34px}.spark{width:54px}.acc b{font-size:20px}.since{font-size:12px;padding:0 8px}nav button{font-size:11px}.month1 h2{font-size:16px}.month1 .bar b{font-size:20px}.cal b{font-size:13px}.tri b{font-size:16px}.cal small{font-size:11px;letter-spacing:-.02em}}
 @media(prefers-reduced-motion:reduce){.busy svg{animation:none;opacity:.5}}
