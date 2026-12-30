@@ -82,6 +82,9 @@ form input::placeholder{color:#94979c}form .seg{margin:0}
 form .pick{position:relative;min-height:48px;display:flex;align-items:center;justify-content:center;margin-top:16px;border:1px dashed #6a6e75;border-radius:10px;color:var(--accent);font-weight:600;font-size:16px}
 .pick input{position:absolute;inset:0;height:100%;margin:0;opacity:0}.pick:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 .shot{overflow:auto;max-height:60vh;border-radius:10px;margin:12px 0;background:var(--bar)}.shot img{display:block;width:100%;cursor:zoom-in}.shot img.big{width:260%;max-width:none;cursor:zoom-out}.shot p{margin:0;padding:14px;color:var(--mute);font-size:14px}
+form .line{display:grid;grid-template-columns:minmax(0,1fr) 48px minmax(96px,34%);gap:8px;align-items:center;margin-top:12px}.line label{margin:0;font-size:16px;color:var(--ink);overflow-wrap:anywhere}.line small{display:block;font-size:13px;color:var(--mute)}.line input{margin:0}
+.sign{min-height:48px;border-radius:10px;border:1px solid var(--edge);background:var(--cell);font-size:22px;font-weight:600;color:var(--win)}.sign[data-sign="-1"]{color:var(--loss)}
+dialog h3{font-size:16px;margin:16px 0 4px}
 .bad{color:var(--loss);margin:12px 0 0;font-size:15px}
 #login{margin:auto;width:100%;max-width:420px;padding:calc(24px + env(safe-area-inset-top,0px)) 24px 24px}#login img{width:72px;height:72px;border-radius:16px;display:block;margin-bottom:20px}#login .act{width:100%;margin-top:20px}#login h2{font-size:26px;margin-bottom:4px}
 @media(max-width:359px){.ms .sum svg{display:none}.ms h2{font-size:20px}.ms li+li{padding-left:8px}.ms li span{font-size:13px;gap:5px}.tri b{font-size:16px}.cal small{font-size:11px;letter-spacing:-.02em}}

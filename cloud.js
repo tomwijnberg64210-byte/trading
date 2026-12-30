@@ -1,7 +1,7 @@
 // Everything that talks to Supabase: sign-in, the journal's rows and the screenshots.
 // The last copy of the rows is kept on the phone, so the app opens at once and can be read without a connection.
 window.cloud = (() => {
-  const KINDS = ['trades', 'accounts', 'money', 'settings'], CACHE = 'journal-rows-v1', PAGE = 1000;
+  const KINDS = ['trades', 'pnl', 'accounts', 'money', 'settings'], CACHE = 'journal-rows-v1', PAGE = 1000;
   const {url, key} = window.JOURNAL || {};
   const sb = url && key ? supabase.createClient(url, key) : null;
   let uid = '', rows = null, listener = () => {}, writes = 0, running = null;
@@ -15,7 +15,7 @@ window.cloud = (() => {
     for (let from = 0; ; from += PAGE) {
       const {data, error, status} = await sb.from('journal').select('kind,id,data').order('kind').order('id').range(from, from + PAGE - 1);
       if (error) fail({...error, status});
-      for (const r of data) got[r.kind][r.id] = r.data;
+      for (const r of data) if (got[r.kind]) got[r.kind][r.id] = r.data;
       if (data.length < PAGE) return got;
     }
   }
