@@ -97,7 +97,7 @@ function sample() {
   for (let i = P.length - 1; i >= 0; i--) {
     while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() - 1);
     out.unshift({row: i + 2, date: iso(d), time: ['15:52', '16:20', '17:05'][i % 3], end: ['16:04', '16:47', '17:31'][i % 3], points: Math.round(P[i] / (1 + i % 4) * 2) / 4, setup: ['OB', 'FVG', 'OB + FVG'][i % 3], side: i % 4 ? 'Long' : 'Short', entry: 25400 + i * 7.25, exit: 25400 + i * 7.25 + (i % 4 ? 1 : -1) * Math.round(P[i] / (1 + i % 4) * 2) / 4,
-      pnl: P[i], risk: 150, micros: 1 + i % 4, plan: i % 6 ? 'Yes' : 'No', mood: ['Calm', 'Calm', 'Impatient', 'FOMO'][i % 4], account: i % 3 ? 'Cash 1' : 'Cash 2', firm: 'Apex',
+      pnl: P[i], risk: 150, micros: 1 + i % 4, plan: i % 6 ? 'Yes' : 'No', mood: ['Patient', 'Patient', 'Impatient', 'FOMO'][i % 4], account: i % 3 ? 'Cash 1' : 'Cash 2', firm: 'Apex',
       notes: i % 5 ? '' : 'Waited for the retest before entering.', check: i % 6 ? 'OK' : 'Not in plan', out: outcome(P[i], 15)});
     if (i % 3) d.setDate(d.getDate() - 1);
   }
@@ -113,7 +113,7 @@ const COPIES = ['My Funded Futures', 'Topstep']; // firms whose accounts Tom cop
 const STATUS = ['Evaluation', 'Funded', 'Closed'];
 const WHAT = {spent: ['Evaluation', 'Activation', 'Reset', 'Monthly fee', 'Total so far', 'Other'], out: ['Payout', 'Refund', 'Total so far', 'Other']};
 // A trade can have several setups, saved as one text in this order, such as 'OB + FVG'. OB is an order block, FVG a fair value gap.
-const PICK = {setup: ['OB', 'FVG', 'Pullback', 'Breakout', 'Reversal', 'Other'], side: ['Long', 'Short'], plan: ['Yes', 'No'], mood: ['Calm', 'Impatient', 'FOMO', 'Frustrated', 'Protecting gains', 'Tired']};
+const PICK = {setup: ['OB', 'FVG', 'Pullback', 'Breakout', 'Reversal', 'Other'], side: ['Long', 'Short'], plan: ['Yes', 'No'], mood: ['Patient', 'Confident', 'Tired', 'Impatient', 'FOMO', 'Scared', 'Angry']};
 const B = {accounts: null, money: null, pnl: null, trades: null};
 let open = null; // what the bottom sheet shows: {kind: 'trade' | 'account' | 'editTrade' | 'editAccount' | 'editMoney', ...}
 const totals = list => { const t = k => Math.round(sum(list.filter(m => m.type === k).map(m => m.amount)) * 100) / 100, spent = t('spent'), out = t('out');
