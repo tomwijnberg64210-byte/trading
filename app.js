@@ -238,8 +238,9 @@ function firmCard(ts) {
   const rows = firms.map(f => ({f, p: pnlOf(inM.filter(t => t.firm === f)), c: totals(cash.filter(x => firmOf(x) === f))})).sort((a, b) => b.p - a.p);
   const loose = inM.filter(t => !t.firm); if (loose.length) rows.push({f: 'Deleted accounts', p: pnlOf(loose), c: null});
   const total = pnlOf(inM), top = `<div class="mute">${monthName(m)}, ${esc(S.acct.slice(5) || 'all accounts together')}</div><div class="hero ${tone(total)}">${money(total, 1)}</div><div class="mute">${plural(new Set(inM.map(t => t.date)).size, 'trading day')} this month</div>`;
-  if (S.acct || !firms.length) return `<section class="card">${top}</section>`;
-  return `<section class="card">${top}<div style="margin-top:10px;border-top:1px solid var(--line)"></div>${rows.map(({f, p, c}) =>
+  const sea = '<canvas id="waves" aria-hidden="true"></canvas>';
+  if (S.acct || !firms.length) return `<section class="card sea">${sea}${top}</section>`;
+  return `<section class="card sea">${sea}${top}<div style="margin-top:10px;border-top:1px solid var(--line)"></div>${rows.map(({f, p, c}) =>
     `<button class="row" data-tab="accounts"><div>${esc(f)}${c && !S.sample ? `<small>Spent ${money(c.spent, 1)}, payouts ${money(c.out, 1)}</small>` : ''}</div><b class="${tone(p)}">${money(p, 1)}</b></button>`).join('')}</section>`;
 }
 function sheet(o, html) { open = o; $('sheet').setAttribute('aria-label', {trade: 'Trade details', account: 'Account details'}[o.kind] || 'Entry form');
@@ -561,6 +562,15 @@ function tradeStats(ts, st) {
       ${Object.entries(groups).map(([k, g]) => [k, g, sum(g.map(t => t.pnl))]).sort((a, b) => b[2] - a[2]).map(([k, g, n]) => { const w = g.filter(t => t.out === 'Win').length, l = g.filter(t => t.out === 'Loss').length;
         return `<div class="row"><div>${esc(k)}<small>${plural(g.length, 'trade')}${w + l ? ', ' + Math.round(w / (w + l) * 100) + '% won' : ''}</small></div><b class="${tone(n)}">${money(n)}</b></div>` }).join('')}</section>`;
 }
+// The last five weeks, Monday to Friday, for the 3D bars. A day without P&L is an empty tile.
+function fiveWeeks(st) {
+  const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7 - 28);
+  return Array.from({length: 25}, (_, i) => { const x = new Date(d); x.setDate(d.getDate() + Math.floor(i / 5) * 7 + i % 5); const k = iso(x); return {date: k, pnl: st?.map.get(k)?.pnl ?? null} });
+}
+const daysCard = days => { const n = days.filter(d => d.pnl != null).length;
+  return `<section class="card"><div class="head" style="margin:0"><h2>Your days in 3D</h2><span id="days3d-v">Last 5 weeks</span></div><canvas id="days3d"${n ? "" : ' class="low"'} role="img" aria-label="${n ? `P&amp;L of ${plural(n, 'day')} in the last five weeks, as 3D bars` : 'No days yet'}"></canvas>
+    <p class="mute" style="margin:0;text-align:center">${n ? 'Tap a bar to see the day, drag to turn' : 'Each day you enter becomes a bar here'}</p></section>` };
+const show3d = st => motion.mount(fiveWeeks(st), d => { $('days3d-v').textContent = d ? fmt(d.date, {weekday: 'short', day: 'numeric', month: 'short'}) + ': ' + money(d.pnl) : 'Last 5 weeks' });
 const V = {
   dashboard(ts, st) {
     const cap = `${plural(st.days.length, 'trading day')}`;
@@ -568,6 +578,7 @@ const V = {
       <section class="card"><span class="mute">All time</span><b class="${tone(st.net)}">${money(st.net, 1)}</b><span class="mute">${cap}</span></section>
       <section class="card"><span class="mute">Day win %</span><b>${pct(st.dayRate)}</b>${split(st.gd, st.rd)}</section>
     </div>
+    ${daysCard(fiveWeeks(st))}
     ${st.days.length ? `<section class="card"><div class="head"><h2>Cumulative P&amp;L</h2><span id="cum-v" data-rest="${cap}">${cap}</span></div><svg class="chart" id="cum" role="img" aria-label="Cumulative P&amp;L by day, now ${money(st.days.at(-1).cum)}"></svg></section>
     <section class="card"><div class="head"><h2>Daily P&amp;L</h2><span id="pnl-v" data-rest="Worst drop ${money(-st.dd)}">Worst drop ${money(-st.dd)}</span></div><svg class="chart" id="pnl" role="img" aria-label="P&amp;L of each trading day"></svg></section>` : ''}`;
   },
@@ -611,7 +622,7 @@ function head() {
     + new Date(S.at).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}) : 'Refresh';
 }
 function draw() {
-  shown = []; head();
+  shown = []; head(); motion.mount(); // nothing moves unless the page below asks for it
   const cur = tab(), plain = cur !== 'dashboard' && cur !== 'calendar', ts0 = plain || !S.sample && !B.pnl ? [] : all(), own = plain || S.sample ? [] : (B.accounts || []).filter(a => a.status !== 'Closed'); // open accounts can be picked before they have any P&L
   // One button per firm, once Tom has accounts at two firms. What each account made is in the day itself and on the account's page.
   const firms0 = [...new Set([...ts0, ...own].map(t => t.firm).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -635,9 +646,10 @@ function draw() {
   const seeSample = '<button class="act alt" data-a="sample">See it with sample numbers</button>', empty = (t, p, b) => `<section class="card empty"><h2>${t}</h2><p>${p}</p>${b}</section>`;
   if (cur === 'trades') { const list = log(); $('view').innerHTML = h + (list.length ? V.trades(list, stats(list.filter(t => t.out !== 'Open'), lim())) : empty('No trades yet', "Enter a copied trade once. Trades don't count in your P&amp;L or calendar.", '<button class="act" data-a="trade">Add trade</button>')); return }
   if (cur === 'calendar') { $('view').innerHTML = h + V.calendar(ts, stats(ts, 0)); return }
-  if (ts.length) { const st = stats(ts, 0); $('view').innerHTML = h + V.dashboard(ts, st); return charts(st) }
+  if (ts.length) { const st = stats(ts, 0); $('view').innerHTML = h + V.dashboard(ts, st); show3d(st); return charts(st) }
   $('view').innerHTML = h + (!S.sample && !B.accounts.length ? empty('Add your accounts first', 'Then enter what each one makes, day by day.', '<button class="act" data-tab="accounts">Go to Accounts</button> ' + seeSample)
-    : empty('No P&amp;L yet', S.acct ? `Nothing entered for ${esc(S.acct.slice(5))}.` : 'Enter what each account made today, and your dashboard and calendar fill in.', '<button class="act" data-a="pnl">Add P&amp;L</button> ' + (S.acct ? '' : seeSample)));
+    : empty('No P&amp;L yet', S.acct ? `Nothing entered for ${esc(S.acct.slice(5))}.` : 'Enter what each account made today, and your dashboard and calendar fill in.', '<button class="act" data-a="pnl">Add P&amp;L</button> ' + (S.acct ? '' : seeSample)) + daysCard(fiveWeeks()));
+  show3d();
 }
 let last = null;
 function charts(st) { last = st; chart('cum', st.days, 'cum'); chart('pnl', st.days, 'pnl') }
