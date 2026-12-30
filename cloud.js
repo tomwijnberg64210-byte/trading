@@ -60,9 +60,10 @@ window.cloud = (() => {
     async signOut() { await sb.auth.signOut({scope: 'local'}).catch(() => {}); forget() },
     // The last briefs, newest first: one in the morning and one before the US open. The app can only read them.
     async news() {
-      const {data, error, status} = await sb.from('news').select('*').order('date', {ascending: false}).limit(12);
-      if (error) fail({...error, status});
-      data.sort((a, b) => a.date === b.date ? (a.slot === 'afternoon' ? -1 : 1) : a.date < b.date ? 1 : -1);
+      const read = t => sb.from(t).select('date,data,updated_at').order('date', {ascending: false}).limit(8);
+      const [am, pm] = await Promise.all([read('news'), read('news_afternoon')]), error = am.error || pm.error;
+      if (error) fail({...error, status: am.error ? am.status : pm.status});
+      const data = [...pm.data.map(r => ({...r, slot: 'afternoon'})), ...am.data].sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0); // same day: afternoon first
       try { localStorage.setItem(NEWS, JSON.stringify(data)) } catch {}
       return data;
     },
