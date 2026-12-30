@@ -409,13 +409,6 @@ function radar(parts) {
   ${parts.map((p, i) => { const [x, y] = pt(i, R + 12), an = ['middle', 'start', 'start', 'end', 'end'][i], dy = [-14, -4, 10, 10, -4][i];
     return `<text x="${x}" y="${y + dy}" text-anchor="${an}">${p[0]}<tspan x="${x}" dy="15" style="font-weight:600;fill:var(--ink)">${Math.round(p[1])}</tspan></text>` }).join('')}</svg>`;
 }
-// The month's running total, drawn small beside the figure. It starts at zero.
-function spark(list) {
-  if (!list.length) return '';
-  let t = 0; const v = [0, ...list.map(n => t += n)], lo = Math.min(...v), hi = Math.max(...v), y = n => (hi === lo ? 30 : 58 - (n - lo) / (hi - lo) * 52).toFixed(1);
-  const p = v.map((n, i) => (i / (v.length - 1) * 200).toFixed(1) + ' ' + y(n)).join('L');
-  return `<svg viewBox="0 0 200 64" preserveAspectRatio="none" aria-hidden="true"><path d="M0 ${y(0)}L${p}L200 ${y(0)}Z" fill="var(--area)" fill-opacity=".12"/><path d="M${p}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
-}
 function nice(lo, hi) {
   if (lo === hi) hi = lo + 1;
   const raw = (hi - lo) / 3, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map(k => k * p).find(k => k >= raw);
@@ -500,20 +493,20 @@ const V = {
     const weeks = {}, today = iso(now);
     for (const d of inM) (weeks[Math.floor((+d.date.slice(8) - 1 + lead) / 7)] ||= []).push(d);
     const sel = S.day && st.map.get(S.day);
-    const kinds = [['Win', 'g', 'Green days'], ['Loss', 'r', 'Red days'], ['Stop Flat', 'fl', 'Flat days']].map(([o, k, name]) => [c(o), k, name]);
+    const kinds = [['Win', 'green'], ['Loss', 'red'], ['Stop Flat', 'flat']].filter(([o]) => c(o)).map(([o, name], i) => `${c(o)} ${name}${i ? '' : c(o) === 1 ? ' day' : ' days'}`);
     const arrow = (step, name, path) => `<button data-m="${step}" aria-label="${name}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`;
-    return `<section class="card"><div class="ms"><div class="bar"><h2>${first.toLocaleDateString('en-GB', {month: 'long'})} <span>${first.getFullYear()}</span></h2>${arrow(-1, 'Previous month', 'M15 5l-7 7 7 7')}${arrow(1, 'Next month', 'M9 5l7 7-7 7')}</div>
-      <div class="sum"><div><span class="mute">${esc(S.acct.slice(5) || 'All accounts together')}</span><div class="hero ${tone(total)}">${money(total)}</div><span class="mute">${inM.length ? plural(inM.length, 'trading day') : 'No P&amp;L this month'}</span></div>${spark(inM.map(d => d.pnl))}</div>
-      <div class="days" aria-hidden="true">${[0, 2, 1].map(i => kinds[i]).filter(k => k[0]).map(([v, k]) => `<i class="${k}" style="flex:${v}"></i>`).join('')}</div>
-      <ul>${kinds.map(([v, k, name]) => `<li${v ? '' : ' class="no"'}><b>${v}</b><span><i class="${k}"></i>${name}</span></li>`).join('')}</ul></div>
-      <div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map(d => `<span>${d}</span>`).join('')}${'<i></i>'.repeat(lead > 4 ? 0 : lead)}
-      ${Array.from({length: n}, (_, i) => { const k = m + '-' + String(i + 1).padStart(2, '0'), d = st.map.get(k), off = OFF[k]; if (weekend(k)) return '';
-        return `<button id="d${k}" data-d="${k}" class="${d ? {Win: 'w', Loss: 'l', 'Stop Flat': 'f'}[d.out] : off ? off[1] ? 'cut' : 'off' : ''}${k === iso(now) ? ' today' : ''}${k === S.day ? ' sel' : ''}" ${d ? `aria-label="${fmt(k, {day: 'numeric', month: 'long'})}, ${money(d.pnl)}"` : `${k > today || off && !off[1] ? 'disabled' : ''}${off ? ` aria-label="${fmt(k, {day: 'numeric', month: 'long'})}, ${esc(off[0])}"` : ''}`}>${i + 1}${d ? `<b>${short(d.pnl)}</b>` : off ? `<small>${off[1] ? 'to ' + stopsAt(k) : 'Closed'}</small>` : ''}</button>` }).join('')}</div></section>
+    const cell = i => { const k = m + '-' + String(i).padStart(2, '0'), d = st.map.get(k), off = OFF[k];
+      return `<button id="d${k}" data-d="${k}" class="${d ? {Win: 'w', Loss: 'l', 'Stop Flat': 'f'}[d.out] : off ? off[1] ? 'cut' : 'off' : ''}${k === today ? ' today' : ''}${k === S.day ? ' sel' : ''}" ${d ? `aria-label="${fmt(k, {day: 'numeric', month: 'long'})}, ${money(d.pnl)}"` : `${k > today || off && !off[1] ? 'disabled' : ''}${off ? ` aria-label="${fmt(k, {day: 'numeric', month: 'long'})}, ${esc(off[0])}"` : ''}`}>${i}${d ? `<b>${short(d.pnl)}</b>` : off ? `<small>${off[1] ? stopsAt(k) : 'Closed'}</small>` : ''}</button>` };
+    // One line per week, Monday to Friday, then what that week made. A weekend entry counts in its week.
+    const rows = Array.from({length: Math.ceil((n + lead) / 7)}, (_, w) => w).filter(w => w * 7 - lead + 5 >= 1 && w * 7 - lead + 1 <= n).map(w => { const ds = weeks[w] || [], p = sum(ds.map(d => d.pnl));
+      return Array.from({length: 5}, (_, i) => w * 7 - lead + 1 + i).map(i => i < 1 || i > n ? '<i></i>' : cell(i)).join('') + `<div class="wk ${ds.length ? tone(p) : ''}">${ds.length ? `<b>${short(p)}</b><small>${plural(ds.length, 'day')}</small>` : '<small>–</small>'}</div>` }).join('');
+    return `<section class="card month1"><div class="bar">${arrow(-1, 'Previous month', 'M15 5l-7 7 7 7')}<h2>${first.toLocaleDateString('en-GB', {month: 'long'})} <span>${first.getFullYear()}</span></h2>${arrow(1, 'Next month', 'M9 5l7 7-7 7')}<b class="${tone(total)}">${money(total)}</b></div>
+      <div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Week'].map(d => `<span>${d}</span>`).join('')}${rows}</div>
+      <p class="mute">${inM.length ? kinds.join(' · ') : 'No P&amp;L this month. Tap a day to add it.'}</p></section>
     ${wkend.length ? `<section class="card"><div class="head" style="margin-bottom:4px"><h2>Dated on a weekend</h2></div>${wkend.map(d => `<button class="row" data-d="${d.date}"><div>${fmt(d.date, {weekday: 'long', day: 'numeric', month: 'long'})}<small>Counted in the month</small></div><b class="${tone(d.pnl)}">${money(d.pnl)}</b></button>`).join('')}</section>` : ''}
     ${S.day?.startsWith(m) ? `<section class="card" id="daycard"><div class="head"><h2>${fmt(S.day, {weekday: 'long', day: 'numeric', month: 'long'})}</h2>${sel ? `<b class="${tone(sel.pnl)}">${money(sel.pnl, 1)}</b>` : ''}</div>${sel ? [...sel.list].sort((a, b) => a.account.localeCompare(b.account, 'en', {numeric: true})).map(x => `<div class="row"><div>${esc(x.account)}<small>${esc(x.firm)}</small></div><b class="${tone(x.pnl)}">${money(x.pnl, 1)}</b></div>`).join('') : '<p class="mute" style="margin:0">No P&amp;L for this day yet.</p>'}
       ${S.sample ? '' : `<button class="act alt" data-a="pnl" data-date="${S.day}">${sel ? 'Edit this day' : 'Add P&amp;L for this day'}</button>`}</section>` : addPnl()}
-    ${inM.length ? `<section class="card"><div class="head"><h2>Weeks</h2></div>${Object.entries(weeks).map(([w, ds]) => { const mon = w * 7 - lead + 1, only = mon + 4 < 1, a = Math.max(1, mon), b = Math.min(n, only ? mon + 6 : mon + 4), p = sum(ds.map(d => d.pnl));
-      return `<div class="row"><div>${a === b ? a : a + ' to ' + b} ${first.toLocaleDateString('en-GB', {month: 'short'})}<small>${plural(ds.length, 'trading day')}</small></div><b class="${tone(p)}">${money(p)}</b></div>` }).join('')}</section>` : ''}${marketCard(m, n)}`;
+    ${marketCard(m, n)}`;
   },
   trades(ts, st) {
     const seg = `<div class="seg"><button data-log="log" aria-pressed="${S.log}">Trades</button><button data-log="stats" aria-pressed="${!S.log}">Statistics</button></div>`;
