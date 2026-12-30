@@ -159,7 +159,7 @@ function accountsView() {
     <div class="mute">Trading PNL</div><div class="hero ${tone(pnl)}" style="margin-bottom:12px">${money(pnl, 1)}</div>
     <div class="tri"><div><span class="mute">Spent</span><b>${money(t.spent, 1)}</b></div><div><span class="mute">Payouts</span><b>${money(t.out, 1)}</b></div><div><span class="mute">In pocket</span><b class="${tone(t.net)}">${money(t.net, 1)}</b></div></div>
     <p class="mute" style="margin:10px 0 0">In pocket is payouts minus what you spent.${lump && lump.spent + lump.out ? ` Your "Total so far" amounts (${[lump.spent && money(lump.spent, 1) + ' spent', lump.out && money(lump.out, 1) + ' payouts'].filter(Boolean).join(', ')}) have no month, so they only count in All time.` : ''}</p></section>
-  ${B.accounts.length ? '<div class="duo"><button class="act alt" data-add="spent">Add cost</button><button class="act" data-add="out">Add payout</button></div>' : ''}
+  ${B.accounts.length ? '<button class="act" style="margin:0" data-a="trade">Add P&amp;L</button><div class="duo"><button class="act alt" data-add="spent">Add cost</button><button class="act alt" data-add="out">Add payout</button></div>' : ''}
   ${firms.map(f => { const list = B.accounts.filter(a => a.firm === f).sort(byName), n = list.filter(a => a.status !== 'Closed').length;
     const fc = totals(cash.filter(x => list.some(a => a.id === x.account))), ft = ts.filter(x => x.firm === f);
     const kinds = STATUS.map(k => [k, list.filter(a => a.status === k).map(a => a.id)]).filter(k => k[1].length);
@@ -193,7 +193,8 @@ function accountSheet(id) {
     <div class="duo" style="margin-bottom:12px"><div><span class="mute">PNL ${monthName(m)}</span><b class="${tone(pm)}">${money(pm, 1)}</b></div><div><span class="mute">PNL all time</span><b class="${tone(p)}">${money(p, 1)}</b></div></div>
     <div class="tri"><div><span class="mute">Spent</span><b>${money(t.spent, 1)}</b></div><div><span class="mute">Payouts</span><b>${money(t.out, 1)}</b></div><div><span class="mute">In pocket</span><b class="${tone(t.net)}">${money(t.net, 1)}</b></div></div>
     <p class="mute" style="margin:4px 0 0">Spent, payouts and in pocket are for all time.</p>
-    <div class="duo" style="margin:16px 0 8px"><button class="act alt" data-add="spent" data-for="${esc(id)}">Add cost</button><button class="act" data-add="out" data-for="${esc(id)}">Add payout</button></div>
+    <button class="act" data-a="trade" data-for="${esc(id)}">Add P&amp;L</button>
+    <div class="duo" style="margin:12px 0 8px"><button class="act alt" data-add="spent" data-for="${esc(id)}">Add cost</button><button class="act alt" data-add="out" data-for="${esc(id)}">Add payout</button></div>
     ${list.map(m => `<button class="row" data-money="${esc(m.id)}"><div>${esc(m.what || 'Entry')}<small>${esc([m.date && fmt(m.date, {day: 'numeric', month: 'short', year: 'numeric'}), m.note].filter(Boolean).join(' · '))}</small></div><b class="${m.type === 'out' ? 'pos' : 'neg'}">${money(m.type === 'out' ? m.amount : -m.amount, 1)}</b></button>`).join('') || '<p class="mute">No money entered yet.</p>'}
     <button class="link" data-more="${esc(id)}">Add more accounts like this</button>
     <div class="duo"><button class="link" data-edit="${esc(id)}">Edit account</button><button class="link" style="text-align:right" data-a="close">Close</button></div>`);
@@ -222,10 +223,10 @@ function moneyForm(o) {
     <label for="f-note">Note<input id="f-note" maxlength="200" autocomplete="off" placeholder="Optional" value="${esc(m.note)}"></label>${formEnd(o.isNew, 'Delete entry')}`);
 }
 function tradeForm(o) {
-  const t = B.trades.find(x => x.id === o.id) || {date: iso(new Date()), time: '', pnl: '', risk: null, micros: null, accountId: B.accounts.length === 1 ? B.accounts[0].id : [...B.trades].sort((a, b) => b.row - a.row)[0]?.accountId || ''};
+  const t = B.trades.find(x => x.id === o.id) || {date: iso(new Date()), time: '', pnl: '', risk: null, micros: null, accountId: o.account || (tab() !== 'accounts' && B.accounts.find(a => 'acct:' + fullLabel(a) === S.acct)?.id) || (B.accounts.length === 1 ? B.accounts[0].id : [...B.trades].sort((a, b) => b.row - a.row)[0]?.accountId || '')};
   const pick = (id, name, list, v) => `<label for="${id}">${name}<select id="${id}"><option value="">Not set</option>${opts(v && !list.includes(v) ? [...list, v] : list, v)}</select></label>`;
   const firms = [...new Set(B.accounts.map(a => a.firm))].sort(), gone = t.accountName && !B.accounts.some(a => a.id === t.accountId);
-  sheet({...o, kind: 'editTrade', at: t.row || Date.now()}, `<form novalidate><h2>${o.isNew ? 'Add trade' : 'Edit trade'}</h2>
+  sheet({...o, kind: 'editTrade', at: t.row || Date.now()}, `<form novalidate><h2>${o.isNew ? 'Add P&amp;L' : 'Edit trade'}</h2>
     <div class="duo"><label for="f-sign">Result<select id="f-sign"><option value="1">Profit</option><option value="-1"${t.pnl < 0 ? ' selected' : ''}>Loss</option></select></label>
     <label for="f-amount">Net P&amp;L ($)<input id="f-amount" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${t.pnl === '' ? '' : esc(Math.abs(t.pnl))}"></label>
     <label for="f-points">Points<input id="f-points" inputmode="decimal" autocomplete="off" placeholder="Optional" value="${t.points == null ? '' : esc(Math.abs(t.points))}"></label>
@@ -329,7 +330,7 @@ function save() {
       pic.id = (await pic.up).id;
     });
     if (was && was !== pic?.id) jobs.push(() => dropShot(was));
-    return write(jobs, () => $('sheet').close(), pic?.blob ? 60000 : 15000);
+    return write(jobs, back, pic?.blob ? 60000 : 15000);
   }
   const n = amount(v('f-amount')), account = v('f-account'), date = v('f-date');
   if (n === null) return complain('Enter the amount as a number, such as 149 or 149.50.');
@@ -406,7 +407,7 @@ function chart(id, days, key) {
   svg.onpointerleave = svg.onpointercancel = () => { cur.setAttribute('visibility', 'hidden'); out.textContent = rest };
 }
 
-const addTrade = () => B.trades ? '<button class="act" style="margin:0" data-a="trade">Add trade</button>' : '';
+const addTrade = () => B.trades ? '<button class="act" style="margin:0" data-a="trade">Add P&amp;L</button>' : '';
 // US market days off. Stock market: NYSE's 2026 to 2028 calendar. NASDAQ futures: CME Globex hours as listed by Topstep (2026) and by CrossTrade and FinanceCalendar (2027).
 // A third value is when NASDAQ futures stop that day, in UTC. Without one they are closed all day. A fourth means the stock market also trades a short day.
 const OFF = {
@@ -500,11 +501,11 @@ function draw() {
   if (S.sample) h += '<div class="note"><p>These are made-up trades.</p><button data-a="real">Remove them</button></div>';
   else if (!B.trades) { $('view').innerHTML = waiting(); last = null; return }
   else h += warning();
-  if (S.acct && !ts.length && cur !== 'calendar') { $('view').innerHTML = h + `<section class="card empty"><h2>No trades yet</h2><p>Nothing logged for ${esc(S.acct.slice(5))}.</p></section>`; last = null; return }
+  if (S.acct && !ts.length && cur !== 'calendar') { $('view').innerHTML = h + `<section class="card empty"><h2>No trades yet</h2><p>Nothing logged for ${esc(S.acct.slice(5))}.</p><button class="act" data-a="trade">Add P&amp;L</button></section>`; last = null; return }
   if (ts.length || S.acct) { const st = stats(ts, lim()); h += V[cur](ts, st); $('view').innerHTML = h; if (cur === 'dashboard') charts(st) }
   else {
     const seeSample = '<button class="act" data-a="sample">See it with sample trades</button>';
-    h += `<section class="card empty"><h2>No trades yet</h2><p>Add your first one and your dashboard and calendar fill in.</p><button class="act" data-a="trade">Add trade</button> ${seeSample.replace('class="act"', 'class="act alt"')}</section>${cur === 'calendar' ? V.calendar([], stats([], 15)) : ''}`;
+    h += `<section class="card empty"><h2>No trades yet</h2><p>Add your first one and your dashboard and calendar fill in.</p><button class="act" data-a="trade">Add P&amp;L</button> ${seeSample.replace('class="act"', 'class="act alt"')}</section>${cur === 'calendar' ? V.calendar([], stats([], 15)) : ''}`;
     $('view').innerHTML = h; last = null;
   }
 }
@@ -528,7 +529,7 @@ document.addEventListener('click', e => {
   const d = b.dataset;
   if (b.id === 'refresh' || d.a === 'retry') return S.sample ? (S.sample = false, draw(), load()) : load();
   if (d.a === 'close') return $('sheet').close();
-  if (d.a === 'trade') { S.sample = false; draw(); return tradeForm({id: fresh('trades'), isNew: true}) }
+  if (d.a === 'trade') { S.sample = false; draw(); return tradeForm({id: fresh('trades'), isNew: true, account: d.for || '', back: d.for || ''}) }
   if (d.a === 'noshot') { shot = null; return drawShot() }
   if (d.a === 'edit') return tradeForm({id: open.id});
   if (d.a === 'cancel') return back();
