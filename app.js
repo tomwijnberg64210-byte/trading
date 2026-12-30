@@ -313,7 +313,7 @@ function savePnl() {
   write(jobs, back);
 }
 const NAMES = {OB: 'OB, order block', FVG: 'FVG, fair value gap'};
-const price = n => n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const price = n => String(n); // plain, as Tom types it: 20000 or 20000.25, never 20,000.00
 function tradeForm(o) {
   const t = B.trades.find(x => x.id === o.id) || {date: iso(new Date()), time: '', setup: '', entry: null, exit: null, points: null, pnl: null, risk: null, micros: null}, had = t.setup ? t.setup.split(' + ') : [];
   const pick = (id, name, list, v) => `<label for="${id}">${name}<select id="${id}"><option value="">Not set</option>${opts(v && !list.includes(v) ? [...list, v] : list, v)}</select></label>`;
