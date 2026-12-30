@@ -1,12 +1,12 @@
 // Everything that talks to Supabase: sign-in, the journal's rows and the screenshots.
 // The last copy of the rows is kept on the phone, so the app opens at once and can be read without a connection.
 window.cloud = (() => {
-  const KINDS = ['trades', 'pnl', 'accounts', 'money', 'settings'], CACHE = 'journal-rows-v1', PAGE = 1000;
+  const KINDS = ['trades', 'pnl', 'accounts', 'money', 'settings'], CACHE = 'journal-rows-v1', NEWS = 'journal-news-v1', PAGE = 1000;
   const {url, key} = window.JOURNAL || {};
   const sb = url && key ? supabase.createClient(url, key) : null;
   let uid = '', rows = null, listener = () => {}, writes = 0, running = null;
   const keep = () => { try { localStorage.setItem(CACHE, JSON.stringify({uid, rows})) } catch {} };
-  const forget = () => { uid = ''; rows = null; try { localStorage.removeItem(CACHE) } catch {} };
+  const forget = () => { uid = ''; rows = null; try { localStorage.removeItem(CACHE); localStorage.removeItem(NEWS) } catch {} };
   const tell = () => listener(rows);
   const fail = e => { throw {code: e?.status === 401 || e?.code === 'PGRST301' || e?.code === 'PGRST303' ? 'signed_out' : e?.code === '42P01' || e?.code === 'PGRST205' ? 'no_table' : 'offline', cause: e} };
 
@@ -58,6 +58,14 @@ window.cloud = (() => {
       uid = data.user.id;
     },
     async signOut() { await sb.auth.signOut({scope: 'local'}).catch(() => {}); forget() },
+    // The last ten morning briefs, newest first. The app can only read them.
+    async news() {
+      const {data, error, status} = await sb.from('news').select('date,data,updated_at').order('date', {ascending: false}).limit(10);
+      if (error) fail({...error, status});
+      try { localStorage.setItem(NEWS, JSON.stringify(data)) } catch {}
+      return data;
+    },
+    oldNews() { try { return JSON.parse(localStorage.getItem(NEWS)) } catch { return null } },
     listen(f) { listener = f; if (rows) tell() },
     refresh,
     collection: kind => ({doc: id => doc(kind, id)}),

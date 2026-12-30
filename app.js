@@ -5,7 +5,8 @@ const TABS = {
   dashboard: ['Dashboard', '<path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/>'],
   calendar: ['Calendar', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'],
   trades: ['Trades', '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'],
-  accounts: ['Accounts', '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2M7 3h10"/>']
+  accounts: ['Accounts', '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2M7 3h10"/>'],
+  news: ['News', '<path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M7.500 9h6M7.500 12.500h6M7.500 16h4"/>']
 };
 // Limits used until Tom changes them under Rules and settings. A trade within `limit` of zero is Stop Flat.
 const RULES = {early: '15:45', risk: 250, stop: 600, size: 5, limit: 15};
@@ -59,6 +60,12 @@ async function load() {
   try { await cloud.refresh(); S.at = Date.now(); S.err = null }
   catch (e) { S.err = e?.code ? e : {code: 'offline'}; if (S.err.code === 'signed_out') { S.busy = false; return signedOut() } }
   S.busy = false; redraw();
+  loadNews();
+}
+// The morning brief is separate from the journal, so a problem with it never gets in the way of the rest.
+async function loadNews() {
+  try { S.news = await cloud.news(); S.newsBad = false } catch { S.newsBad = true; S.news ||= cloud.oldNews() }
+  if (ins && tab() === 'news') redraw();
 }
 const redraw = () => { const y = $('main').scrollTop; draw(); $('main').scrollTop = y };
 
@@ -179,6 +186,27 @@ function addMenu() {
 function firmMenu() {
   const list = myFirms().length ? myFirms() : FIRMS;
   sheet({kind: 'menu'}, `<h2 style="font-size:20px;margin:0 0 8px">Which firm?</h2><div>${list.map(f => choice(`data-new="${esc(f)}"`, esc(f), '')).join('')}${choice('data-new=""', 'Another firm', '')}</div>${closeLink}`);
+}
+// The morning brief, written in French by a scheduled task and read here. Every text is escaped and only https links are shown.
+function newsView() {
+  const all = S.news ||= cloud.oldNews(), card = (t, body) => body ? `<section class="card"><h2 class="nh">${t}</h2>${body}</section>` : '', str = v => typeof v === 'string' ? v.trim() : '', list = v => Array.isArray(v) ? v.filter(Boolean) : [];
+  const blank = (t, x) => `<section class="card empty"><h2>${t}</h2><p>${x}</p></section>`;
+  if (!all?.length) return S.newsBad ? `<section class="card empty"><h2>Can't open the news</h2><p>Check your connection and try again.</p>${retry.replace('<button', '<button class="act"')}</section>` : all ? blank('No news yet', 'Your first brief arrives on the next weekday morning, around 7:00 Paris time.') : blank('Opening the news', '');
+  const i = S.newsDay = Math.min(Math.max(0, S.newsDay || 0), all.length - 1), {date, data: n, updated_at: at} = all[i], today = iso(new Date());
+  const arrow = (step, name, path, off) => `<button data-news="${step}" aria-label="${name}"${off ? ' disabled' : ''}><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`;
+  const item = (t, x) => `<div class="ni">${t ? `<strong>${esc(t)}</strong>` : ''}${x ? `<p>${esc(x)}</p>` : ''}</div>`, tone = str(n.mood?.tone).toLowerCase(), c = n.crypto || {};
+  const macro = list(n.macro).map(m => `<div class="row"><b class="nt">${esc(str(m.time) || '–')}</b><div>${esc(str(m.name))}${str(m.expected) ? `<small>Attendu : ${esc(str(m.expected))}</small>` : ''}</div>${m.careful === true ? '<b class="tag">Prudence</b>' : ''}</div>`).join('');
+  const links = list(n.sources).filter(s => /^https:\/\/[^\s"'<>]+$/.test(str(s.url))).map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(str(s.title) || new URL(s.url).hostname)}</a>`).join('');
+  return `${S.newsBad ? `<div class="note"><p>No connection right now. Showing the last copy.</p>${retry}</div>` : ''}
+  <div class="nd">${arrow(1, 'Earlier brief', 'M15 5l-7 7 7 7', i === all.length - 1)}<div><h2>${date === today ? 'Today' : fmt(date, {weekday: 'long'})}</h2><span class="mute">${fmt(date, {day: 'numeric', month: 'long', year: 'numeric'})}, updated ${clock(at)}</span></div>${arrow(-1, 'Later brief', 'M9 5l7 7-7 7', !i)}</div>
+  ${!i && date < today && !weekend(today) ? `<p class="mute" style="margin:0;text-align:center">Today's brief arrives around 7:00 Paris time.</p>` : ''}
+  <div class="nb" lang="fr"><section class="card"><div class="head"><h2>Ambiance générale</h2>${tone ? `<b class="mood ${tone === 'risk-on' ? 'pos' : tone === 'risk-off' ? 'neg' : ''}">${esc(tone[0].toUpperCase() + tone.slice(1))}</b>` : ''}</div><p>${esc(str(n.mood?.text))}</p></section>
+  ${card('À surveiller', str(n.watch) && `<p>${esc(str(n.watch))}</p>`)}
+  ${card('Annonces US du jour', macro || '<p class="mute">Aucune annonce à fort impact.</p>')}
+  ${card('News marquantes', list(n.headlines).map(h => item(str(h.title), str(h.text))).join(''))}
+  ${card('Résultats d’entreprises', list(n.earnings).map(h => item(str(h.name), str(h.text))).join(''))}
+  ${card('Crypto', (str(c.btc) || str(c.eth) ? `<div class="duo"><div><span class="mute">Bitcoin</span><b>${esc(str(c.btc) || '–')}</b></div><div><span class="mute">Ethereum</span><b>${esc(str(c.eth) || '–')}</b></div></div>` : '') + (str(c.text) ? `<p style="margin-top:8px">${esc(str(c.text))}</p>` : '') + list(c.news).map(x => item('', str(x))).join(''))}
+  ${links ? `<div class="src"><span class="mute">Sources</span>${links}</div>` : ''}</div>`;
 }
 // Dashboard card: this month's total, then one line per firm when all accounts are shown.
 function firmCard(ts) {
@@ -537,7 +565,7 @@ function head() {
 }
 function draw() {
   shown = []; head();
-  const cur = tab(), plain = cur === 'accounts' || cur === 'trades', ts0 = plain || !S.sample && !B.pnl ? [] : all(), own = plain || S.sample ? [] : (B.accounts || []).filter(a => a.status !== 'Closed'); // open accounts can be picked before they have any P&L
+  const cur = tab(), plain = cur !== 'dashboard' && cur !== 'calendar', ts0 = plain || !S.sample && !B.pnl ? [] : all(), own = plain || S.sample ? [] : (B.accounts || []).filter(a => a.status !== 'Closed'); // open accounts can be picked before they have any P&L
   // One button per firm, once Tom has accounts at two firms. What each account made is in the day itself and on the account's page.
   const firms0 = [...new Set([...ts0, ...own].map(t => t.firm).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   if (!plain && B.accounts && S.acct && (firms0.length < 2 || !firms0.includes(S.acct.slice(5)))) S.acct = '';
@@ -550,6 +578,7 @@ function draw() {
     $('accounts').innerHTML = firms.length < 2 ? '' : ['', ...firms].map(f => `<button data-firm="${esc(f)}" aria-pressed="${f === S.firm}">${esc(f || 'All')}</button>`).join('');
     last = null; $('view').innerHTML = accountsView(); return
   }
+  if (cur === 'news') { last = null; $('view').innerHTML = newsView(); return }
   const ts = S.acct ? ts0.filter(t => S.acct === 'firm:' + t.firm) : ts0;
   let h = '';
   if (S.sample) h += '<div class="note"><p>These are made-up numbers.</p><button data-a="real">Remove them</button></div>';
@@ -604,6 +633,7 @@ document.addEventListener('click', e => {
   if (d.t) return detail(shown[d.t]);
   if (d.tab) { if (d.tab === tab()) $('main').scrollTo({top: 0}); else location.hash = d.tab; return }
   if ('acct' in d) { S.acct = d.acct; S.day = null }
+  else if (d.news) S.newsDay += +d.news;
   else if ('firm' in d) S.firm = d.firm;
   else if (d.period) S.period = d.period === 'all' ? '' : null;
   else if (d.pm) { const m = day((S.period || thisMonth()) + '-01'); m.setMonth(m.getMonth() + +d.pm); S.period = iso(m).slice(0, 7) }
@@ -631,7 +661,7 @@ const screen = on => { ins = on; $('login').hidden = on; for (const id of ['top'
 function signedOut() {
   if ($('sheet').open) $('sheet').close();
   for (const p of seen.values()) p.then(URL.revokeObjectURL, () => {});
-  seen.clear(); Object.assign(B, {accounts: null, money: null, pnl: null, trades: null}); Object.assign(S, {rules: RULES, at: 0, err: null, sample: false, acct: '', firm: '', day: null, busy: false});
+  seen.clear(); Object.assign(B, {accounts: null, money: null, pnl: null, trades: null}); Object.assign(S, {rules: RULES, at: 0, err: null, sample: false, acct: '', firm: '', day: null, busy: false, news: null, newsDay: 0});
   $('view').innerHTML = ''; $('accounts').innerHTML = ''; screen(false);
 }
 $('login').addEventListener('submit', async e => {
