@@ -1,5 +1,5 @@
 // Newest version when online, the saved one when not. Only the app's own files are kept here, never the journal's data.
-const NAME = 'journal-v9', FILES = ['./', 'app.css', 'app.js', 'cloud.js', 'config.js', 'supabase.js', 'manifest.webmanifest', 'icon-180.png'];
+const NAME = 'journal-v10', FILES = ['./', 'app.css', 'app.js', 'cloud.js', 'config.js', 'supabase.js', 'manifest.webmanifest', 'icon-180.png'];
 addEventListener('install', e => e.waitUntil(caches.open(NAME).then(c => c.addAll(FILES)).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== NAME).map(k => caches.delete(k)))).then(() => clients.claim())));
 addEventListener('fetch', e => {

@@ -538,11 +538,11 @@ function head() {
 function draw() {
   shown = []; head();
   const cur = tab(), plain = cur === 'accounts' || cur === 'trades', ts0 = plain || !S.sample && !B.pnl ? [] : all(), own = plain || S.sample ? [] : (B.accounts || []).filter(a => a.status !== 'Closed'); // open accounts can be picked before they have any P&L
-  // One button per firm Tom has accounts at. What each account made is in the day itself and on the account's page.
+  // One button per firm, once Tom has accounts at two firms. What each account made is in the day itself and on the account's page.
   const firms0 = [...new Set([...ts0, ...own].map(t => t.firm).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  if (!plain && B.accounts && S.acct && !firms0.includes(S.acct.slice(5))) S.acct = '';
-  $('accounts').hidden = !firms0.length;
-  $('accounts').innerHTML = firms0.length ? ['', ...firms0].map(f => `<button data-acct="${esc(f && 'firm:' + f)}" aria-pressed="${f === S.acct.slice(5)}">${esc(f || 'All accounts')}</button>`).join('') : '';
+  if (!plain && B.accounts && S.acct && (firms0.length < 2 || !firms0.includes(S.acct.slice(5)))) S.acct = '';
+  $('accounts').hidden = firms0.length < 2;
+  $('accounts').innerHTML = firms0.length > 1 ? ['', ...firms0].map(f => `<button data-acct="${esc(f && 'firm:' + f)}" aria-pressed="${f === S.acct.slice(5)}">${esc(f || 'All accounts')}</button>`).join('') : '';
   $('tabs').innerHTML = Object.entries(TABS).map(([k, [n, p]]) => `<button data-tab="${k}" ${k === cur ? 'aria-current="page"' : ''}><svg class="i" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${n}</button>`).join('');
   if (cur === 'accounts') {
     const firms = myFirms(); if (!firms.includes(S.firm)) S.firm = '';
