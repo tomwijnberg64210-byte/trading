@@ -419,7 +419,7 @@ function chart(id, days, key) {
   const svg = $(id); if (!svg || !days.length) return;
   const w = svg.clientWidth, h = 190, vals = days.map(d => d[key]), ticks = nice(Math.min(0, ...vals), Math.max(0, ...vals));
   const lo = ticks[0], hi = ticks.at(-1), l = 48, r = 8, y = v => 10 + (hi - v) / (hi - lo) * 150, band = (w - l - r) / days.length, x = i => l + band * (i + .5);
-  let s = ticks.map(v => `<line x1="${l}" x2="${w - r}" y1="${y(v)}" y2="${y(v)}" stroke="${Math.abs(v) < 1e-9 ? '#74787f' : 'var(--line)'}"/><text x="${l - 8}" y="${y(v) + 4}" text-anchor="end">${short(v)}</text>`).join('');
+  let s = ticks.map(v => `<line x1="${l}" x2="${w - r}" y1="${y(v)}" y2="${y(v)}" stroke="${Math.abs(v) < 1e-9 ? '#6b6250' : 'var(--line)'}"/><text x="${l - 8}" y="${y(v) + 4}" text-anchor="end">${short(v)}</text>`).join('');
   if (key === 'cum') {
     const pts = vals.map((v, i) => x(i) + ' ' + y(v)).join('L');
     s += `<path d="M${x(0)} ${y(0)}L${pts}L${x(vals.length - 1)} ${y(0)}Z" fill="var(--area)" fill-opacity=".14"/><path d="M${pts}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/><circle cx="${x(vals.length - 1)}" cy="${y(vals.at(-1))}" r="4" fill="var(--accent)"/>`;
