@@ -451,14 +451,23 @@ const OFF = {
   '2027-06-18': ['Juneteenth (observed)', '17:00'], '2027-07-05': ['Independence Day (observed)', '17:00'], '2027-09-06': ['Labor Day', '17:00'], '2027-11-25': ['Thanksgiving', '18:00'], '2027-11-26': ['Day after Thanksgiving', '18:15', 1],
   '2027-12-24': ['Christmas Day (observed)']
 };
+// Full trading days before a closed one: NASDAQ futures close at the usual time, but don't open again that evening. Then the close and the next opening, in UTC.
+const LAST = {
+  '2026-12-31': ["New Year's Eve", '2026-12-31T22:00Z', '2027-01-03T23:00Z'],
+  '2027-03-25': ['Day before Good Friday', '2027-03-25T21:00Z', '2027-03-28T22:00Z'],
+  '2027-12-23': ['Day before the Christmas closure', '2027-12-23T22:00Z', '2027-12-26T23:00Z']
+};
+const clock = t => new Date(t).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
 const OFF_FROM = '2026-01', OFF_TO = '2027-12';
 const stopsAt = k => new Date(k + 'T' + OFF[k][1] + ':00Z').toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'}); // in the phone's own time zone
 const weekend = k => [0, 6].includes(day(k).getDay());
 function marketCard(m, n) {
   if (m < OFF_FROM) return '';
   if (m > OFF_TO) return `<section class="card"><h2>Market days off</h2><p class="mute" style="margin:6px 0 0">Not in the app yet for ${m.slice(0, 4)}.</p></section>`;
-  const list = Object.keys(OFF).filter(k => k.startsWith(m)), days = Array.from({length: n}, (_, i) => m + '-' + String(i + 1).padStart(2, '0')).filter(k => !weekend(k) && !(OFF[k] && !OFF[k][1]));
-  return `<section class="card"><div class="head" style="margin-bottom:4px"><h2>Market days off</h2><span>${plural(days.length, 'trading day')}</span></div>${list.map(k => { const [name, stop, short] = OFF[k];
+  const list = [...Object.keys(OFF), ...Object.keys(LAST)].filter(k => k.startsWith(m)).sort(), days = Array.from({length: n}, (_, i) => m + '-' + String(i + 1).padStart(2, '0')).filter(k => !weekend(k) && !(OFF[k] && !OFF[k][1]));
+  return `<section class="card"><div class="head" style="margin-bottom:4px"><h2>Market hours to know</h2><span>${plural(days.length, 'trading day')}</span></div>${list.map(k => { if (LAST[k]) { const [name, end, again] = LAST[k];
+      return `<div class="row"><div>${esc(name)}<small>${fmt(k, {weekday: 'long', day: 'numeric', month: 'long'})}. NASDAQ futures close at ${clock(end)} as usual and don't reopen that evening. They open again on ${new Date(again).toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'})} at ${clock(again)}</small></div><b class="tag">Full day</b></div>` }
+    const [name, stop, short] = OFF[k];
     return `<div class="row"><div>${esc(name)}<small>${fmt(k, {weekday: 'long', day: 'numeric', month: 'long'})}${stop ? `. ${short ? 'Stock market closes early' : 'Stock market closed'}, NASDAQ futures stop at ${stopsAt(k)}` : ''}</small></div><b class="tag">${stop ? 'Short' : 'Closed'}</b></div>` }).join('') || '<p class="mute" style="margin:0">None this month.</p>'}</section>`;
 }
 // What the trade log says about the trading itself. None of it feeds the P&L.
@@ -495,8 +504,8 @@ const V = {
     const sel = S.day && st.map.get(S.day);
     const kinds = [['Win', 'green'], ['Loss', 'red'], ['Stop Flat', 'flat']].filter(([o]) => c(o)).map(([o, name], i) => `${c(o)} ${name}${i ? '' : c(o) === 1 ? ' day' : ' days'}`);
     const arrow = (step, name, path) => `<button data-m="${step}" aria-label="${name}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`;
-    const cell = i => { const k = m + '-' + String(i).padStart(2, '0'), d = st.map.get(k), off = OFF[k];
-      return `<button id="d${k}" data-d="${k}" class="${d ? {Win: 'w', Loss: 'l', 'Stop Flat': 'f'}[d.out] : off ? off[1] ? 'cut' : 'off' : ''}${k === today ? ' today' : ''}${k === S.day ? ' sel' : ''}" ${d ? `aria-label="${fmt(k, {day: 'numeric', month: 'long'})}, ${money(d.pnl)}"` : `${k > today || off && !off[1] ? 'disabled' : ''}${off ? ` aria-label="${fmt(k, {day: 'numeric', month: 'long'})}, ${esc(off[0])}"` : ''}`}>${i}${d ? `<b>${short(d.pnl)}</b>` : off ? `<small>${off[1] ? stopsAt(k) : 'Closed'}</small>` : ''}</button>` };
+    const cell = i => { const k = m + '-' + String(i).padStart(2, '0'), d = st.map.get(k), off = OFF[k], full = !d && LAST[k];
+      return `<button id="d${k}" data-d="${k}" class="${d ? {Win: 'w', Loss: 'l', 'Stop Flat': 'f'}[d.out] : off ? off[1] ? 'cut' : 'off' : ''}${k === today ? ' today' : ''}${k === S.day ? ' sel' : ''}" ${d ? `aria-label="${fmt(k, {day: 'numeric', month: 'long'})}, ${money(d.pnl)}"` : `${k > today || off && !off[1] ? 'disabled' : ''}${off ? ` aria-label="${fmt(k, {day: 'numeric', month: 'long'})}, ${esc(off[0])}"` : full ? ` aria-label="${fmt(k, {day: 'numeric', month: 'long'})}, ${esc(full[0])}, full day, no evening reopen"` : ''}`}>${i}${d ? `<b>${short(d.pnl)}</b>` : off ? `<small>${off[1] ? stopsAt(k) : 'Closed'}</small>` : full ? '<small class="full">Full day</small>' : ''}</button>` };
     // One line per week, Monday to Friday, then what that week made. A weekend entry counts in its week.
     const rows = Array.from({length: Math.ceil((n + lead) / 7)}, (_, w) => w).filter(w => w * 7 - lead + 5 >= 1 && w * 7 - lead + 1 <= n).map(w => { const ds = weeks[w] || [], p = sum(ds.map(d => d.pnl));
       return Array.from({length: 5}, (_, i) => w * 7 - lead + 1 + i).map(i => i < 1 || i > n ? '<i></i>' : cell(i)).join('') + `<div class="wk ${ds.length ? tone(p) : ''}">${ds.length ? `<b>${short(p)}</b><small>${plural(ds.length, 'day')}</small>` : '<small>–</small>'}</div>` }).join('');
