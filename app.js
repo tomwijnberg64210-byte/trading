@@ -13,7 +13,7 @@ const PLUS = '<svg class="ph" viewBox="0 0 256 256" aria-hidden="true"><path d="
 // Limits used until Tom changes them under Rules and settings. A trade within `limit` of zero is Stop Flat.
 const RULES = {early: '15:45', risk: 250, stop: 600, size: 5, limit: 15};
 const S = {rules: RULES, at: 0, err: null, busy: false, sample: false,
-  acct: '', firm: '', log: true, by: 'setup', filter: '', month: null, day: null, period: null, // period: the month on the Accounts tab, '' for all time, null for this month
+  acct: '', firm: '', log: true, by: 'setup', typeBy: 'week', typeBack: 0, filter: '', month: null, day: null, period: null, // period: the month on the Accounts tab, '' for all time, null for this month
    max: 60};
 
 // ---- formats and dates (local, never UTC)
@@ -99,7 +99,7 @@ function sample() {
     while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() - 1);
     out.unshift({row: i + 2, date: iso(d), time: ['15:52', '16:20', '17:05'][i % 3], end: ['16:04', '16:47', '17:31'][i % 3], points: Math.round(P[i] / (1 + i % 4) * 2) / 4, setup: ['OB', 'FVG', 'OB + FVG'][i % 3], side: i % 4 ? 'Long' : 'Short', entry: 25400 + i * 7.25, exit: 25400 + i * 7.25 + (i % 4 ? 1 : -1) * Math.round(P[i] / (1 + i % 4) * 2) / 4,
       pnl: P[i], risk: 150, micros: 1 + i % 4, plan: i % 6 ? 'Yes' : 'No', mood: ['Patient', 'Patient', 'Impatient', 'FOMO'][i % 4], account: i % 3 ? 'Cash 1' : 'Cash 2', firm: 'Apex',
-      notes: i % 5 ? '' : 'Waited for the retest before entering.', check: i % 6 ? 'OK' : 'Not in plan', out: outcome(P[i], 15)});
+      notes: i % 5 ? '' : 'Waited for the retest before entering.', check: i % 6 ? 'OK' : 'Weak process', out: outcome(P[i], 15), type: typeOf(i % 6 ? 'Yes' : 'No', outcome(P[i], 15))});
     if (i % 3) d.setDate(d.getDate() - 1);
   }
   return out;
@@ -114,7 +114,7 @@ const COPIES = ['My Funded Futures', 'Topstep']; // firms whose accounts Tom cop
 const STATUS = ['Evaluation', 'Funded', 'Closed'];
 const WHAT = {spent: ['Evaluation', 'Activation', 'Reset', 'Monthly fee', 'Total so far', 'Other'], out: ['Payout', 'Refund', 'Total so far', 'Other']};
 // A trade can have several setups, saved as one text in this order, such as 'OB + FVG'. OB is an order block, FVG a fair value gap.
-const PICK = {setup: ['OB', 'FVG', 'Pullback', 'Breakout', 'Reversal', 'Other'], side: ['Long', 'Short'], plan: ['Yes', 'No'], mood: ['Patient', 'Confident', 'Tired', 'Impatient', 'FOMO', 'Scared', 'Angry']};
+const PICK = {setup: ['OB', 'FVG', 'Pullback', 'Breakout', 'Reversal', 'Other'], side: ['Long', 'Short'], mood: ['Patient', 'Confident', 'Tired', 'Impatient', 'FOMO', 'Scared', 'Angry']};
 const B = {accounts: null, money: null, pnl: null, trades: null};
 let open = null; // what the bottom sheet shows: {kind: 'trade' | 'account' | 'editTrade' | 'editAccount' | 'editMoney', ...}
 const totals = list => { const t = k => Math.round(sum(list.filter(m => m.type === k).map(m => m.amount)) * 100) / 100, spent = t('spent'), out = t('out');
@@ -156,7 +156,7 @@ function appTrades() {
   const list = (B.trades || []).map(t => ({...t, out: t.pnl === null ? 'Open' : outcome(t.pnl, S.rules.limit)})), every = list, q = S.rules, over = (v, max) => typeof max === 'number' && (v || 0) > max;
   for (const t of list) t.check = t.time && q.early && t.time < q.early ? 'Too early' : over(t.micros, q.size) ? 'Size too big' : over(t.risk, q.risk) ? 'Risk too big'
     : t.time && typeof q.stop === 'number' && sum(every.filter(x => x.date === t.date && x.time && x.time < t.time).map(x => x.pnl)) <= -q.stop ? 'After daily stop'
-    : t.plan === 'No' ? 'Not in plan' : 'OK';
+    : t.plan === 'No' ? 'Weak process' : 'OK', t.type = typeOf(t.plan, t.out);
   return list;
 }
 // P&L entries with the account's current name. Slippage only matters for a trade, so any profit is green here.
@@ -355,6 +355,18 @@ function savePnl() {
   if (!jobs.length && !open.lines.some((_, i) => savedPnl(i))) return complain('Enter what at least one account made.');
   write(jobs, back);
 }
+// Tom's four kinds of trade: how it was traded against how it ended. `plan` holds the process: 'Yes' is good, 'No' is weak.
+// 0 while a trade is open, stop flat or has no process filled in, because it then neither won nor lost, or can't be judged.
+const TYPES = ['', 'Good process, made money', 'Good process, lost money', 'Weak process, lost money', 'Weak process, made money'];
+// Good trades are 1 and 2, also when 2 loses. 4 is the worst: the money rewards the wrong habit.
+const TYPENOTE = ['', '', ' You did the right thing.', '', ' The one to avoid: it rewards the wrong habit.'];
+const PROCESS = {Yes: 'Good', No: 'Weak'};
+const typeOf = (plan, out) => !PROCESS[plan] || out !== 'Win' && out !== 'Loss' ? 0 : plan === 'Yes' ? (out === 'Win' ? 1 : 2) : out === 'Loss' ? 3 : 4;
+function showType() {
+  const plan = $('f-plan').value, n = amount($('f-amount').value.trim(), true), out = n === null ? 'Open' : outcome(n * $('f-sign').value, S.rules.limit), type = typeOf(plan, out);
+  for (const b of $('sheet').querySelectorAll('[data-process]')) b.setAttribute('aria-pressed', b.dataset.process === plan);
+  $('f-type').textContent = type ? `Type ${type}: ${TYPES[type].toLowerCase()}.${TYPENOTE[type]}` : !plan ? 'Good: right entry, right size, stop not moved. Weak: FOMO, revenge, or no proper setup.' : out === 'Open' ? 'The type is added with the result.' : 'Stop flat, so this trade has no type.';
+}
 const NAMES = {OB: 'OB, order block', FVG: 'FVG, fair value gap'};
 const price = n => String(n); // plain, as Tom types it: 20000 or 20000.25, never 20,000.00
 function tradeForm(o) {
@@ -374,9 +386,11 @@ function tradeForm(o) {
     <div class="sumline"><span>Points</span><output id="f-points" for="f-side f-entry f-exit"></output></div>
     <div class="duo"><label for="f-sign">Profit or loss<select id="f-sign"><option value="1">Profit</option><option value="-1"${t.pnl < 0 ? ' selected' : ''}>Loss</option></select></label>
     <label for="f-amount">Amount ($)<input id="f-amount" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${t.pnl === null ? '' : esc(Math.abs(t.pnl))}"></label></div>
+    <div class="picks" role="group" aria-label="Process"><span>Process</span>${Object.entries(PROCESS).map(([k, n]) => `<button type="button" data-process="${k}" aria-pressed="false">${n}</button>`).join('')}<input type="hidden" id="f-plan" value="${esc(t.plan)}"></div>
+    <p class="mute" id="f-type" aria-live="polite" style="margin:8px 0 0"></p>
     <label class="pick" for="f-shot"><span id="f-picktext"></span><input id="f-shot" type="file" accept="image/*"></label><div id="f-shotbox"></div>
     <div class="duo"><label for="f-risk">Risk ($)<input id="f-risk" inputmode="decimal" autocomplete="off" placeholder="Optional" value="${esc(t.risk)}"></label><label for="f-micros">Micros<input id="f-micros" inputmode="numeric" autocomplete="off" placeholder="Optional" value="${esc(t.micros)}"></label>
-    ${pick('f-plan', 'In plan?', PICK.plan, t.plan)}${pick('f-mood', 'Mood', PICK.mood, t.mood)}</div>
+    </div>${pick('f-mood', 'Mood', PICK.mood, t.mood)}
     <label for="f-note">Notes<textarea id="f-note" rows="2" autocomplete="off" placeholder="Optional">${esc(t.notes)}</textarea></label>${formEnd(o.isNew, 'Delete trade')}`);
   shot = t.shot ? {id: t.shot} : null; drawShot(); showPoints();
   if ($('f-said')) { open.was = Object.fromEntries(SPOKEN.map(id => [id, $(id).value])); open.was.setup = t.setup || ''; open.byHand = new Set(); $('f-said').focus() }
@@ -394,7 +408,7 @@ function hear() {
   put('f-time', r.time, 'start ' + r.time); put('f-exit', r.exit, 'exit ' + r.exit); put('f-end', r.end, 'end ' + r.end);
   const n = pricePoints();
   put('f-amount', r.amount, (r.sign < 0 ? 'loss of $' : 'profit of $') + r.amount); put('f-sign', r.sign ? String(r.sign) : n ? (n < 0 ? '-1' : '1') : undefined);
-  put('f-risk', r.risk, 'risk $' + r.risk); put('f-micros', r.micros, plural(r.micros, 'micro')); put('f-plan', r.plan, r.plan === 'Yes' ? 'in plan' : 'not in plan'); put('f-mood', r.mood, r.mood);
+  put('f-risk', r.risk, 'risk $' + r.risk); put('f-micros', r.micros, plural(r.micros, 'micro')); put('f-plan', r.plan, r.plan === 'Yes' ? 'good process' : 'weak process'); put('f-mood', r.mood, r.mood);
   showPoints();
   $('f-heard').textContent = !text.trim() ? SAYIT : [got.length ? 'Filled in: ' + got.join(', ') + '.' : 'Nothing to fill in yet.', r.unsure.length ? 'Not sure about ' + r.unsure.join(', ') + ', so I left that for you.' : '', got.length ? 'Check it, then save.' : ''].filter(Boolean).join(' ');
 }
@@ -410,6 +424,7 @@ function showPoints(typing) {
   if (typing && n) $('f-sign').value = n < 0 ? '-1' : '1';
   out.className = p === null ? 'mute' : tone(p);
   out.textContent = p !== null ? pts(p) : $('f-entry').value && $('f-exit').value && !$('f-side').value ? 'Choose Long or Short' : 'Worked out from the prices';
+  showType();
 }
 // The screenshot of the open trade form: {id} is saved, {blob, url} is picked but not yet uploaded, null is none.
 let shot = null;
@@ -533,7 +548,7 @@ const lim = () => S.sample ? 15 : S.rules.limit;
 const newest = ts => [...ts].sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.row - a.row);
 let shown = [];
 const row = (t, dated) => { shown.push(t); return `<button class="row" data-t="${shown.length - 1}"><div>${esc([t.side, t.setup].filter(Boolean).join(', ') || 'Trade')}
-  <small>${esc([dated && t.date && fmt(t.date, {day: 'numeric', month: 'short'}), t.time && t.end ? t.time + ' to ' + t.end : t.time, t.entry != null && 'in at ' + price(t.entry)].filter(Boolean).join(' · '))}${t.check && t.check !== 'OK' ? ` <span class="tag">${esc(t.check)}</span>` : ''}</small></div>
+  <small>${esc([dated && t.date && fmt(t.date, {day: 'numeric', month: 'short'}), t.time && t.end ? t.time + ' to ' + t.end : t.time, t.entry != null && 'in at ' + price(t.entry), ].filter(Boolean).join(' · '))}${t.type ? `${t.time || t.entry != null || dated ? ' · ' : ''}<i class="dot y${t.type}"></i>Type ${t.type}` : ''}${t.check && t.check !== 'OK' && !(t.type && t.check === 'Weak process') ? ` <span class="tag">${esc(t.check)}</span>` : ''}</small></div>
   <b class="${t.out === 'Stop Flat' ? '' : tone(t.pnl)}">${t.out === 'Open' ? '<span class="tag">Open</span>' : money(t.pnl, 1)}${t.points == null ? '' : `<small>${pts(t.points)}</small>`}</b></button>` };
 const split = (a, b) => a + b ? `<div class="split">${a ? `<i style="flex:${a}"></i>` : '<i hidden></i>'}${b ? `<i style="flex:${b}"></i>` : ''}</div>` : '';
 const pct = v => dash(v, x => Math.round(x * 100) + '%');
@@ -609,9 +624,27 @@ function marketCard(m, n) {
     return `<div class="row"><div>${esc(name)}<small>${fmt(k, {weekday: 'long', day: 'numeric', month: 'long'})}${stop ? `. ${short ? 'Stock market closes early' : 'Stock market closed'}, NASDAQ futures stop at ${stopsAt(k)}` : ''}</small></div><b class="tag">${stop ? 'Short' : 'Closed'}</b></div>` }).join('') || '<p class="mute" style="margin:0">None this month.</p>'}</section>`;
 }
 // What the trade log says about the trading itself. None of it feeds the P&L.
+// The little bar on the Trades tab: how many trades of each type in one week (Monday to Sunday) or month. S.typeBack counts back from the current one.
+function typeCard(ts) {
+  const now = new Date(), week = S.typeBy === 'week', back = S.typeBack, d = week ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7 - 7 * back) : new Date(now.getFullYear(), now.getMonth() - back, 1);
+  const end = week ? new Date(d.getFullYear(), d.getMonth(), d.getDate() + 6) : new Date(d.getFullYear(), d.getMonth() + 1, 0), from = iso(d), to = iso(end), short = {day: 'numeric', month: 'short'};
+  const list = ts.filter(t => t.type && t.date >= from && t.date <= to), n = [1, 2, 3, 4].map(k => list.filter(t => t.type === k).length), good = n[0] + n[1];
+  const name = week ? (back ? fmt(from, short) + ' to ' + fmt(to, short) : 'This week') : back ? monthName(from.slice(0, 7)) : 'This month';
+  return `<section class="card types"><div class="head"><h2>Trade types</h2>${list.length ? `<span>${Math.round(good / list.length * 100)}% good process</span>` : ''}</div>
+    <div class="seg">${[['week', 'Week'], ['month', 'Month']].map(([k, l]) => `<button data-typeby="${k}" aria-pressed="${S.typeBy === k}">${l}</button>`).join('')}</div>
+    <div class="month"><button data-typeback="1" aria-label="Earlier">‹</button><h2>${name}</h2><button data-typeback="-1" aria-label="Later"${back ? '' : ' disabled'}>›</button></div>
+    <div class="tbar" aria-hidden="true">${list.length ? n.map((c, i) => c ? `<i class="y${i + 1}" style="flex:${c}">${i + 1}</i>` : '').join('') : '<i></i>'}</div>
+    <div class="tnum">${n.map((c, i) => `<div><b>${c}</b><span><i class="dot y${i + 1}"></i>Type ${i + 1}</span><small>${['Good, won', 'Good, lost', 'Weak, lost', 'Weak, won'][i]}</small></div>`).join('')}</div>
+    <p class="mute">${list.length ? (good === list.length ? 'Only types 1 and 2. That is the goal.' : 'The goal: only types 1 and 2.') : VIEW ? 'No trades with a type here.' : 'No types here yet. Choose Good or Weak process on a trade.'}</p></section>`;
+}
 function tradeStats(ts, st) {
   const groups = {};
   for (const t of ts) (groups[t[S.by] || 'Not filled in'] ||= []).push(t);
+  const judged = ts.filter(t => PROCESS[t.plan]), typed = ts.filter(t => t.type), rest = ts.length - typed.length;
+  const types = `<section class="card"><div class="head"><h2>Trade types</h2>${judged.length ? `<span>${Math.round(judged.filter(t => t.plan === 'Yes').length / judged.length * 100)}% good process</span>` : ''}</div>
+      ${[1, 2, 3, 4].map(n => { const g = typed.filter(t => t.type === n), p = sum(g.map(t => t.pnl));
+        return `<div class="row"><div><i class="dot y${n}"></i>${n}. ${TYPES[n]}<small>${plural(g.length, 'trade')}${g.length ? ', ' + Math.round(g.length / typed.length * 100) + '%' : ''}</small></div><b>${money(p)}</b></div>` }).join('')}
+      ${rest ? `<p class="mute" style="margin:8px 0 0">${plural(rest, 'trade')} without a type: stop flat, or no process chosen.</p>` : ''}</section>`;
   return `<div class="kpis">
       <section class="card"><span class="mute">Trade win %</span><b>${pct(st.rate)}</b>${split(st.W, st.L)}</section>
       <section class="card"><span class="mute">Trades</span><b>${st.n}</b><span class="mute">${st.W} won, ${st.L} lost, ${st.F} stop flat</span></section>
@@ -619,6 +652,7 @@ function tradeStats(ts, st) {
       <section class="card"><span class="mute">Avg win / loss</span><b>${dash(st.ratio, x => x.toFixed(2))}</b><span class="mute">${dash(st.aw, money)} / ${dash(st.al, x => money(-x))}</span></section>
     </div>
     ${ts.some(t => t.points != null) ? `<section class="card"><div class="head" style="margin:0"><h2>Points</h2><b>${pts(Math.round(sum(ts.map(t => t.points || 0)) * 1e5) / 1e5)}</b></div></section>` : ''}
+    ${types}
     <section class="card"><div class="head"><h2>Score</h2><b style="font-size:24px;color:var(--accent)">${dash(st.score, Math.round)}</b></div>${radar(st.parts)}</section>
     <section class="card"><div class="seg">${[['setup', 'Setup'], ['mood', 'Mood'], ['check', 'Rules']].map(([k, n]) => `<button data-by="${k}" aria-pressed="${S.by === k}">${n}</button>`).join('')}</div>
       ${Object.entries(groups).map(([k, g]) => [k, g, sum(g.map(t => t.pnl))]).sort((a, b) => b[2] - a[2]).map(([k, g, n]) => { const w = g.filter(t => t.out === 'Win').length, l = g.filter(t => t.out === 'Loss').length;
@@ -677,7 +711,7 @@ const V = {
     if (!S.log) return seg + tradeStats(ts.filter(t => t.out !== 'Open'), st);
     const list = newest(S.filter ? ts.filter(t => t.out === S.filter) : ts), byDay = new Map();
     for (const t of list.slice(0, S.max)) byDay.has(t.date) ? byDay.get(t.date).push(t) : byDay.set(t.date, [t]);
-    return `${addTrade()}${seg}<div class="chips">${[['', 'All'], ['Win', 'Wins'], ['Loss', 'Losses'], ['Stop Flat', 'Stop flat']].map(([k, n]) => `<button data-f="${k}" aria-pressed="${S.filter === k}">${n}</button>`).join('')}</div>
+    return `${addTrade()}${seg}${typeCard(ts)}<div class="chips">${[['', 'All'], ['Win', 'Wins'], ['Loss', 'Losses'], ['Stop Flat', 'Stop flat']].map(([k, n]) => `<button data-f="${k}" aria-pressed="${S.filter === k}">${n}</button>`).join('')}</div>
     ${[...byDay].map(([d, l]) => `<section class="card"><div class="head"><h2>${d ? fmt(d, {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'}) : 'No date'}</h2></div>${l.map(t => row(t)).join('')}</section>`).join('') || '<section class="card">No trades of this kind.</section>'}
     ${list.length > S.max ? '<button class="act" data-a="more">Show older trades</button>' : ''}`;
   }
@@ -728,7 +762,7 @@ sizes.observe($('view'));
 
 function detail(t) {
   const f = [['Date', t.date && fmt(t.date, {weekday: 'short', day: 'numeric', month: 'long', year: 'numeric'})], ['Entry price', t.entry == null ? '' : price(t.entry)], ['Exit price', t.exit == null ? '' : price(t.exit)], ['Points', t.points == null ? '' : pts(t.points)], ['Start time', t.time], ['End time', t.end], ['Lasted', lasted(t)], ['Result', t.out === 'Open' ? '' : t.out],
-    ['Rule check', t.check], ['Risk', t.risk === null ? '' : money(t.risk, 1)], ['Result in R', t.risk > 0 && t.out !== 'Open' ? (t.pnl / t.risk).toFixed(2) : ''], ['Micros', t.micros ?? ''], ['In plan?', t.plan], ['Mood', t.mood], ['Notes', t.notes]];
+    ['Rule check', t.check], ['Risk', t.risk === null ? '' : money(t.risk, 1)], ['Result in R', t.risk > 0 && t.out !== 'Open' ? (t.pnl / t.risk).toFixed(2) : ''], ['Micros', t.micros ?? ''], ['Process', PROCESS[t.plan] || ''], ['Type', t.type ? t.type + '. ' + TYPES[t.type] : ''], ['Mood', t.mood], ['Notes', t.notes]];
   sheet({kind: 'trade', id: t.id}, `<div class="mute">${esc([t.side, t.setup].filter(Boolean).join(', ') || 'Trade')}</div><div class="hero ${t.out === 'Stop Flat' ? '' : tone(t.pnl)}">${t.out === 'Open' ? 'Open' : money(t.pnl, 1)}</div>
     <dl>${f.filter(x => x[1] !== '' && x[1] != null).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${t.shot ? shotBox({id: t.shot}) : ''}${VIEW ? '' : t.id ? '<p class="bad" id="f-bad" role="alert" hidden></p><div class="duo"><button class="act alt" data-a="delete">Delete</button><button class="act" data-a="edit">' + (t.out === 'Open' ? 'Add result' : 'Edit trade') + '</button></div>'
     : S.sample ? '<p class="mute">This is a made-up trade, so it can\'t be edited.</p><button class="act" data-a="real">Remove the sample trades</button>'
@@ -748,9 +782,12 @@ document.addEventListener('click', e => {
   if (d.a === 'add') return addMenu();
   if (d.a === 'firms') return firmMenu();
   if (d.sign) { const i = b.id.slice(2); setSign(i, -d.sign); $('p-' + i).dataset.typed = 1; return }
+  if (d.typeby) { S.typeBy = d.typeby; S.typeBack = 0; return redraw() }
+  if (d.typeback) { S.typeBack = Math.max(0, S.typeBack + +d.typeback); return redraw() }
   if (d.log) { S.log = d.log === 'log'; return redraw() }
   if (d.a === 'noshot') { shot = null; return drawShot() }
   if (d.a === 'edit') { tradeForm({id: open.id}); return }
+  if (d.process) { open.byHand?.add('f-plan'); $('f-plan').value = $('f-plan').value === d.process ? '' : d.process; return showType() }
   if (d.setup) open.byHand?.add('setup');
   if (d.setup) return b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
   if (d.a === 'cancel') return back();
@@ -780,7 +817,7 @@ document.addEventListener('click', e => {
   const y = $('main').scrollTop; draw(); $('main').scrollTop = d.a === 'sample' ? 0 : y;
   if (d.d && S.day) $('daycard')?.scrollIntoView({block: 'nearest'});
 });
-document.addEventListener('input', e => { if (e.target.id === 'f-said') return hear(); if (open?.byHand) { open.byHand.add(e.target.id); e.target.classList.remove('told') } if (open?.kind === 'editTrade' && /^f-(entry|exit|side|sign)$/.test(e.target.id)) showPoints(e.target.id !== 'f-sign'); if (e.target.dataset.line) e.target.dataset.typed = 1 });
+document.addEventListener('input', e => { if (e.target.id === 'f-said') return hear(); if (open?.byHand) { open.byHand.add(e.target.id); e.target.classList.remove('told') } if (open?.kind === 'editTrade' && /^f-(entry|exit|side|sign|amount)$/.test(e.target.id)) showPoints(!/^f-(sign|amount)$/.test(e.target.id)); if (e.target.dataset.line) e.target.dataset.typed = 1 });
 document.addEventListener('change', e => { if (e.target.id === 'f-date' && open?.kind === 'editPnl') return fillLines(); if (e.target.id === 'f-shot') { const f = e.target.files[0]; e.target.value = ''; if (f) pickShot(f) } });
 $('sheet').addEventListener('click', e => { if (e.target.matches('.shot img')) e.target.classList.toggle('big') });
 document.addEventListener('submit', e => { e.preventDefault(); if (!$('f-save').disabled) save() });
