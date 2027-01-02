@@ -125,8 +125,10 @@ function readTrade(text, ctx = {}) {
 
   const setups = Object.keys(SETUPS).filter(k => said(s, SETUPS[k]).length); if (setups.length) out.setups = setups;
   const moods = Object.keys(MOODS).filter(k => said(s, MOODS[k]).length); if (moods.length === 1) out.mood = moods[0]; else if (moods.length) unsure('the mood');
-  if (/\b(?:not|wasnt|isnt|pas) (?:\w+ ){0,2}plan\b|\b(?:off|against|out of|outside|hors|broke|didnt follow|ignored)(?: (?:my|the|mon|de))* plan\b/.test(s)) out.plan = 'No';
-  else if (/\b(?:in|on|to|with|followed|following|dans|suivi|respecte)(?: (?:my|the|mon|le))? plan\b/.test(s)) out.plan = 'Yes';
+// The process: good or weak. Said as a process, or as being in the plan or not.
+  const P = '(?:plan|process|processus)', MY = '(?: (?:my|the|a|mon|le|un|de))*';
+  if (new RegExp(`\\b(?:not|wasnt|isnt|no|pas) (?:\\w+ ){0,2}${P}\\b|\\b(?:off|against|out of|outside|hors|broke|didnt follow|didnt respect|ignored)${MY} ${P}\\b|\\b(?:weak|week|bad|poor|terrible|mauvais|faible) ${P}\\b|\\bprocess (?:was|is) (?:\\w+ )?(?:weak|week|bad|poor|terrible)\\b`).test(s) || said(s, 'revenge').length) out.plan = 'No';
+  else if (new RegExp(`\\b(?:in|on|to|with|dans)(?: (?:my|the|mon|le))? plan\\b|\\b(?:followed|following|respected|trusted|suivi|respecte)${MY} ${P}\\b|\\b(?:good|great|solid|strong|proper|bon) ${P}\\b|\\bprocess (?:was|is) (?:\\w+ )?(?:good|great|solid|strong|perfect)\\b`).test(s)) out.plan = 'Yes';
   return out;
 }
 if (typeof module === 'object') module.exports = {readTrade, tidy}; else window.readTrade = readTrade;
